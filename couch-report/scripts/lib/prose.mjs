@@ -75,7 +75,7 @@ export function repetition({ report }, rule) {
   for (const sentence of proseSentences(report)) {
     const match = matchPatterns(rule.patterns, sentence);
     if (match) found.push(finding(sentence, match));
-    if (sentence.role === 'condition' || sentence.role === 'cell') continue;
+    if (['condition', 'item', 'cell'].includes(sentence.role)) continue;
     const textKey = `${sentence.role}\u0000${sentence.text}`;
     const values = sentence.nodes
       .filter((n) => n.type === 'metric' || n.type === 'calculation')

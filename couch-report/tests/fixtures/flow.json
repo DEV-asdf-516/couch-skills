@@ -1,0 +1,89 @@
+{
+  "document": {
+    "name": "데이터 처리 흐름 정리",
+    "meta": [{ "label": "기간", "value": "2026-10 ~ 2026-11" }, { "label": "대상", "value": "가상 처리 시스템" }],
+    "lang": "ko",
+    "profile": "default",
+    "output": { "formats": ["html", "md"], "target": "file", "theme": "light" }
+  },
+  "sources": [
+    { "id": "src-design", "title": "시스템 구성 문서", "file": "docs/system.md", "locator": "2장" }
+  ],
+  "entities": [
+    { "id": "ent-api", "text": "요청 접수 작업", "kind": "name", "sourceRef": "src-design" },
+    { "id": "ent-file", "text": "파일 수신 작업", "kind": "name", "sourceRef": "src-design" },
+    { "id": "ent-batch", "text": "일괄 적재 작업", "kind": "name", "sourceRef": "src-design" },
+    { "id": "ent-store", "text": "공용 저장소", "kind": "name", "sourceRef": "src-design" },
+    { "id": "ent-reader", "text": "조회 서비스", "kind": "name", "sourceRef": "src-design" },
+    { "id": "ent-table", "text": "record_state", "kind": "identifier", "sourceRef": "src-design" },
+    { "id": "ent-p1", "text": "제공처 A", "kind": "name", "sourceRef": "src-design" },
+    { "id": "ent-p2", "text": "제공처 B", "kind": "name", "sourceRef": "src-design" },
+    { "id": "ent-p3", "text": "제공처 C", "kind": "name", "sourceRef": "src-design" }
+  ],
+  "metrics": [
+    { "id": "m-rows", "raw": "1200건", "value": "1200", "unit": "건", "period": "2026-11", "subject": "ent-store", "sourceRef": "src-design", "locator": "2.3", "certainty": "observed", "key": true }
+  ],
+  "calculations": [],
+  "findings": [
+    {
+      "id": "f-flow",
+      "kind": "status",
+      "claim": "세 작업이 {e:ent-store}의 {e:ent-table}에 하루 {m:m-rows}을 기록",
+      "conditions": ["재처리 실행 제외"],
+      "items": ["{e:ent-p1}", "{e:ent-p2}", "{e:ent-p3}"],
+      "certainty": "observed",
+      "evidenceRefs": ["m-rows"],
+      "actionRefs": ["a-merge"]
+    }
+  ],
+  "actions": [
+    {
+      "id": "a-merge",
+      "title": "기록 시점 통일",
+      "kind": "conditional",
+      "do": "세 작업의 기록 시점을 한 번으로 통일",
+      "effect": { "kind": "qualitative", "sentence": "조회 결과의 시점 차이 제거" },
+      "status": "검토 전",
+      "when": "세 작업의 실행 주기가 같아질 때",
+      "then": "기록 시점을 정시 한 번으로 고정",
+      "findingRefs": ["f-flow"],
+      "entityRefs": ["ent-store"]
+    }
+  ],
+  "sections": [
+    {
+      "id": "sec-flow",
+      "title": "처리 흐름",
+      "subsections": [
+        { "id": "sub-overview", "title": "구성 요소", "findingRefs": ["f-flow"], "actionRef": "a-merge", "tableRefs": [], "chartRefs": [], "diagramRefs": ["d-flow"] }
+      ]
+    }
+  ],
+  "summaryRefs": [{ "ref": "f-flow" }],
+  "recommendationRefs": ["a-merge"],
+  "tables": [],
+  "charts": [],
+  "diagrams": [
+    {
+      "id": "d-flow",
+      "title": "데이터 처리 흐름",
+      "kind": "flow",
+      "nodes": [
+        { "id": "n-api", "entityRef": "ent-api" },
+        { "id": "n-file", "entityRef": "ent-file" },
+        { "id": "n-batch", "entityRef": "ent-batch" },
+        { "id": "n-store", "entityRef": "ent-store", "color": "category-1" },
+        { "id": "n-reader", "entityRef": "ent-reader" }
+      ],
+      "edges": [
+        { "from": "n-api", "to": "n-store" },
+        { "from": "n-file", "to": "n-store" },
+        { "from": "n-batch", "to": "n-store" },
+        { "from": "n-store", "to": "n-reader" }
+      ],
+      "findingRefs": ["f-flow"]
+    }
+  ],
+  "quotes": [],
+  "directives": []
+}

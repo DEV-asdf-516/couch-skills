@@ -73,6 +73,7 @@ const EXAMPLE_BASE = {
     },
   ],
   charts: [],
+  diagrams: [],
   quotes: [],
   directives: [],
 };

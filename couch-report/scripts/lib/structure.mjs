@@ -1,3 +1,4 @@
+import { diagramsOf, flowProblems } from './diagram.mjs';
 import { ACTION_FIELDS, stripNumbering } from './document.mjs';
 import { matchPatterns, patterns, proseSentences, repetition } from './prose.mjs';
 import { parseSentence } from './report.mjs';
@@ -150,7 +151,7 @@ function cycles(edges, label) {
   return found;
 }
 
-export function referenceIntegrity({ graph, doc }) {
+export function referenceIntegrity({ report, graph, doc }) {
   if (doc) return docReferenceIntegrity(doc);
   const found = [];
   for (const { id, pointer, first } of graph.duplicates) {
@@ -164,6 +165,7 @@ export function referenceIntegrity({ graph, doc }) {
     }
   }
   found.push(...cycles(graph.partOf, 'partOf'), ...cycles(graph.calcDeps, 'calculation'));
+  diagramsOf(report).forEach((d, i) => found.push(...flowProblems(d).map((p) => ({ ...p, pointer: `/diagrams/${i}${p.pointer}` }))));
   return found;
 }
 
@@ -408,7 +410,7 @@ function docProse(doc, rule, repeat) {
   for (const s of doc.sentences) {
     const match = matchPatterns(rule.patterns, s);
     if (match) found.push({ ...s.pos(match.index), astPath: s.astPath, message: `"${match[0].trim()}" in ${s.role}`, field: s.field });
-    if (!repeat || s.role === 'condition') continue;
+    if (!repeat || s.role === 'condition' || s.role === 'item') continue;
     const key = `${s.role}\u0000${s.text.trim()}`;
     if (seen.has(key)) found.push({ ...at(s), message: `repeats line ${seen.get(key)} in the same role`, field: s.field });
     else seen.set(key, s.line);

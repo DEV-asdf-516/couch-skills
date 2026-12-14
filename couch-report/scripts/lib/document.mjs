@@ -474,10 +474,10 @@ function assignRoles(m) {
       const visit = (item, inherited) => {
         const spec = item.field ? ACTION_FIELDS[item.field] : null;
         const role = inherited ?? (zone === 'summary' || zone === 'recommend' ? 'summary' : spec ? spec.role : 'claim');
-        const field = inherited ? 'conditions' : spec ? spec.field : 'claim';
+        const field = inherited === 'item' ? 'items' : inherited ? 'conditions' : spec ? spec.field : 'claim';
         const finding = !inherited && !spec && role === 'claim';
         item.units.forEach((unit, i) => (finding && i > 0 ? add(unit, 'condition', 'conditions') : add(unit, role, field)));
-        for (const child of item.sub) visit(child, spec ? spec.role : role === 'summary' ? 'summary' : 'claim');
+        for (const child of item.sub) visit(child, spec ? spec.role : role === 'summary' ? 'summary' : finding || role === 'item' ? 'item' : 'claim');
       };
       for (const item of block.items) visit(item, null);
     } else if (block.type === 'dl') {

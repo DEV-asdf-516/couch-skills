@@ -45,6 +45,39 @@ test('importDocument maps an HTML definition list to an action and reports unmap
   assert.equal(report.actions[0].do, '검토 위임 기준 지정');
   assert.equal(report.actions[0].status, '기준 초안 없음');
   assert.ok(report.metrics.some((m) => m.raw === '3.5일'));
-  const paragraph = diagnostics.find((d) => d.message.startsWith('paragraph'));
-  assert.equal(paragraph.line, 15);
+  assert.equal(report.findings[0].claim, '승인 대기 문서가 쌓인 상태');
+  assert.deepEqual(report.sections[0].subsections[0].findingRefs.slice(0, 1), [report.findings[0].id]);
+  assert.ok(!diagnostics.some((d) => d.message.startsWith('paragraph')));
+});
+
+test('importDocument drafts findings from paragraphs and nested lists in a document without H3 headings', () => {
+  const path = 'plain.md';
+  const source = [
+    '# 처리 흐름 정리',
+    '',
+    '범위: 예시 시스템',
+    '',
+    '처리 흐름은 세 단계로 나뉜다. 단계마다 담당 작업이 다르다.',
+    '',
+    '## 수집 단계',
+    '',
+    '- 수집 작업이 들어오는 항목을 받는다',
+    '  - 첫째 항목',
+    '  - 둘째 항목',
+    '',
+    '## 정리 단계',
+    '',
+    '정리 작업이 하루 {m:x} 번 돈다.',
+    '',
+  ].join('\n');
+  const { report, diagnostics } = importDocument(parseDocument(path, source), path);
+  assert.deepEqual(
+    report.sections.map((s) => [s.title, s.subsections.map((sub) => [sub.title, sub.findingRefs.length])]),
+    [['개요', [['개요', 2]]], ['수집 단계', [['수집 단계', 1]]], ['정리 단계', [['정리 단계', 1]]]],
+  );
+  assert.deepEqual(report.findings.slice(0, 2).map((f) => f.claim), ['처리 흐름은 세 단계로 나뉜다.', '단계마다 담당 작업이 다르다.']);
+  assert.deepEqual(report.findings[2].items, ['첫째 항목', '둘째 항목']);
+  assert.ok(report.findings.every((f) => f.certainty === 'unverified' && f.actionRefs.length === 0));
+  assert.equal(diagnostics.filter((d) => d.message.startsWith('content without an H3')).length, 3);
+  assert.ok(!diagnostics.some((d) => /^(paragraph|list block|nested)/.test(d.message)));
 });

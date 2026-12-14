@@ -1,4 +1,5 @@
 import { chartLabels } from './chart.mjs';
+import { diagramsOf, flowMermaid } from './diagram.mjs';
 import { ACTION_EXTRA, effectLabel, reportOutline, sentenceSegments, summaryText } from './render-html.mjs';
 
 const escape = (text) => text.replace(/[\\`*_[\]<>|#]/g, '\\$&');
@@ -25,7 +26,7 @@ function table(header, rows) {
 function actionBlock(action, report) {
   const extra = ACTION_EXTRA.filter(([key]) => action[key] !== undefined).map(([key, label]) => inline(`${label}: ${action[key]}`, report));
   const out = [`- 조치: ${lines(inline(action.do, report), extra, '  ')}`, `- ${effectLabel(action)}: ${inline(action.effect.sentence, report)}`];
-  if (action.conditions.length) out.push(['- 산정 조건:', ...action.conditions.map((c) => `  - ${inline(c, report)}`)].join('\n'));
+  if (action.conditions?.length) out.push(['- 산정 조건:', ...action.conditions.map((c) => `  - ${inline(c, report)}`)].join('\n'));
   out.push(`- 현황: ${inline(action.status, report)}`);
   return out.join('\n');
 }
@@ -55,7 +56,8 @@ export function renderMarkdown(report, profile) {
         const f = find('findings', id);
         const target = homes.get(f.actionRefs[0]);
         const claim = inline(f.claim, report);
-        return `- ${lines(target === home ? claim : `${claim} → 대응: ${link(target)}`, f.conditions.map((c) => inline(c, report)), '  ')}`;
+        const items = (f.items ?? []).map((item) => `\n  - ${inline(item, report)}`).join('');
+        return `- ${lines(target === home ? claim : `${claim} → 대응: ${link(target)}`, f.conditions.map((c) => inline(c, report)), '  ')}${items}`;
       });
       if (findings.length) out.push(findings.join('\n'));
       for (const id of sub.tableRefs ?? []) {
@@ -67,6 +69,7 @@ export function renderMarkdown(report, profile) {
         const rows = chartLabels(chart, report).map((row) => [escape(row.name), escape(row.value)]);
         out.push(table([escape(chart.title), '값'], rows));
       }
+      for (const id of sub.diagramRefs ?? []) out.push(flowMermaid(diagramsOf(report).find((d) => d.id === id), report));
       if (sub.actionRef !== undefined) out.push(actionBlock(find('actions', sub.actionRef), report));
     }
   }

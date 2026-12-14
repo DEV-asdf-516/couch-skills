@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { basename, resolve } from 'node:path';
 import { ACTION_FIELDS, stripNumbering } from './document.mjs';
 import { diagnostic } from './rules.mjs';
+import { splitSentences } from './text.mjs';
 
 const NUMBER = /[-+]?\p{Nd}[\p{Nd},]*(?:\.\p{Nd}+)?(?:\s?(?:%|ms|s|초|분|시간|일|주|개월|년|건|개|명|회|배|원|만원|억원|[KMGT]i?B))?/gu;
 const PLACEHOLDER = /￼/g;
@@ -45,8 +46,26 @@ export function importDocument(doc, sourcePath) {
   let section = null;
   let subsection = null;
   let titled = false;
+  const home = (node) => {
+    if (subsection) return subsection;
+    if (!section) {
+      section = { id: `sec-${report.sections.length + 1}`, title: '개요', subsections: [] };
+      report.sections.push(section);
+    }
+    subsection = { id: `sub-${report.sections.length}-${section.subsections.length + 1}`, title: section.title, findingRefs: [], tableRefs: [], chartRefs: [] };
+    section.subsections.push(subsection);
+    diagnostics.push(diagnostic('INPUT', sourcePath, { line: node.line, column: node.column, astPath: node.astPath, message: `content without an H3 placed in subsection "${subsection.title}"; rename or split it in report.json` }));
+    return subsection;
+  };
+  const addFinding = (claim, conditions, items, node) => {
+    const finding = { id: `f-${report.findings.length + 1}`, kind: 'status', claim, conditions, certainty: 'unverified', evidenceRefs: [], actionRefs: [] };
+    if (items.length) finding.items = items;
+    finding.evidenceRefs = [...claim.matchAll(/\{m:([^}]+)\}/g)].map((m) => m[1]);
+    report.findings.push(finding);
+    home(node).findingRefs.push(finding.id);
+  };
   const addAction = (fields, node) => {
-    if (!subsection) return skip(node, 'action block outside a subsection');
+    home(node);
     const action = { id: `a-${report.actions.length + 1}`, title: subsection.title, kind: 'direct', conditions: [], findingRefs: [...subsection.findingRefs], entityRefs: [] };
     for (const { label, units, sub } of fields) {
       const spec = ACTION_FIELDS[label];
@@ -88,7 +107,7 @@ export function importDocument(doc, sourcePath) {
       }
     } else if (block.type === 'list' && (block.zone === 'summary' || block.zone === 'recommend')) {
       for (const item of block.items) skip(item, block.zone === 'summary' ? 'summary item (use summaryRefs)' : 'recommendation item (use recommendationRefs)');
-    } else if (block.type === 'list' && subsection) {
+    } else if (block.type === 'list' && block.zone !== 'sources') {
       const fieldItems = block.items.filter((item) => item.field);
       for (const item of block.items.filter((i) => !i.field)) {
         const [first, ...extra] = item.units;
@@ -97,16 +116,24 @@ export function importDocument(doc, sourcePath) {
           skip(item, 'empty finding');
           continue;
         }
-        const finding = { id: `f-${report.findings.length + 1}`, kind: 'status', claim, conditions: extra.map((u) => sentence(u)).filter(Boolean), certainty: 'unverified', evidenceRefs: [], actionRefs: [] };
-        finding.evidenceRefs = [...finding.claim.matchAll(/\{m:([^}]+)\}/g)].map((m) => m[1]);
-        report.findings.push(finding);
-        subsection.findingRefs.push(finding.id);
-        for (const nested of item.sub) skip(nested, 'nested finding item');
+        const items = item.sub.flatMap((nested) => {
+          for (const deeper of nested.sub) skip(deeper, 'list item nested below a finding item');
+          return nested.units.map((u) => sentence(u)).filter(Boolean);
+        });
+        addFinding(claim, extra.map((u) => sentence(u)).filter(Boolean), items, item);
       }
       if (fieldItems.length) addAction(fieldItems.map((item) => ({ label: item.field, units: item.units, sub: item.sub })), fieldItems[0]);
+    } else if (block.type === 'paragraph' && (block.zone === 'body' || block.zone === 'title')) {
+      for (const unit of block.units) {
+        for (const { start, end } of splitSentences(unit.text)) {
+          const claim = sentence({ text: unit.text.slice(start, end), pos: (k) => unit.pos(start + k) });
+          if (claim) addFinding(claim, [], [], block);
+        }
+      }
     } else if (block.type === 'dl') {
       addAction(block.fields, block);
-    } else if (block.type === 'table' && subsection) {
+    } else if (block.type === 'table' && block.zone !== 'sources') {
+      home(block);
       const [header, ...rows] = block.rows;
       const table = {
         id: `t-${report.tables.length + 1}`,
@@ -119,7 +146,7 @@ export function importDocument(doc, sourcePath) {
       };
       report.tables.push(table);
       subsection.tableRefs.push(table.id);
-    } else if (!(block.type === 'paragraph' && block.zone === 'title')) {
+    } else {
       skip(block, block.type === 'paragraph' ? 'paragraph' : `${block.type} block`);
     }
   }

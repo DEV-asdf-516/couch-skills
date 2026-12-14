@@ -20,7 +20,7 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 - purpose: 각 표시 항목에 이름, 값, 단위를 직접 표시함.
 - applies to: report, chart, html
 - stage: static, severity: error, fixable: no
-- scope: 보고서 입력에서는 막대마다 대상 이름과 단위를 만들 수 있는지 판정함. HTML에서는 SVG 막대마다 같은 묶음 안에 이름 텍스트와 수치 텍스트가 있는지 판정함.
+- scope: 보고서 입력에서는 막대마다 대상 이름과 단위를 만들 수 있는지 판정함. HTML에서는 SVG 막대마다 같은 묶음 안에 이름 텍스트와 수치 텍스트가 있는지, 흐름도(data-kind="flow") 노드마다 이름 텍스트가 하나 있는지 판정함.
 - exclusions: none
 - fail: `{"set":{"/metrics/0/unit":"","/charts/-":{"id":"ch1","title":"기간별 처리 시간","kind":"bar","items":[{"id":"b1","metricRef":"m1","color":"neutral"},{"id":"b2","metricRef":"m2","color":"decrease"}]}}}` (report)
 - pass: `{"set":{"/charts/-":{"id":"ch1","title":"기간별 처리 시간","kind":"bar","items":[{"id":"b1","metricRef":"m1","color":"neutral"},{"id":"b2","metricRef":"m2","color":"decrease"}]}}}` (report)
@@ -94,10 +94,10 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 ## CHART-008
 
 - principle: 읽기 단위와 계층의 일치 (reading-unit)
-- purpose: 직접 라벨을 배치할 수 없거나 구별 가능한 팔레트가 부족하면 차트를 분리하거나 수치표로 표현함.
-- applies to: report, chart
+- purpose: 직접 라벨을 배치할 수 없거나 구별 가능한 팔레트가 부족하면 차트나 흐름도를 분리하거나 수치표로 표현함.
+- applies to: report, chart, diagram
 - stage: static, severity: error, fixable: no
-- scope: 범주 색 수가 색상표의 범주 색보다 많은지와, 320px 화면에서 추정한 라벨 너비(한글 1em, 그 밖의 문자 0.6em)가 라벨 칸을 넘는지 판정함.
+- scope: 범주 색 수가 색상표의 범주 색보다 많은지와, 320px 화면에서 추정한 라벨 너비(한글 1em, 그 밖의 문자 0.6em)가 라벨 칸을 넘는지 판정함. 흐름도는 노드 수가 프로필 상한을 넘는지, 넓은 배치와 좁은 배치에서 노드 라벨이 정해진 너비에 들어가는지, 간선이 다른 노드를 지나는지 판정함.
 - exclusions: none
 - fail: `{"set":{"/charts/-":{"id":"ch1","title":"기간별 처리 시간","kind":"bar","items":[{"id":"b1","metricRef":"m1","color":"category-5"}]}}}` (report)
 - pass: `{"set":{"/charts/-":{"id":"ch1","title":"기간별 처리 시간","kind":"bar","items":[{"id":"b1","metricRef":"m1","color":"neutral"},{"id":"b2","metricRef":"m2","color":"decrease"}]}}}` (report)
@@ -119,7 +119,7 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 - purpose: 임의 SVG 대신 렌더러가 생성한 도형과 텍스트만 허용함.
 - applies to: html
 - stage: static, severity: error, fixable: no
-- scope: SVG가 role=img이고 허용 요소(svg, title, g, rect, line, text, tspan)만 담는지 판정함. 차트 의미는 다른 CHART 규칙에서 판정함.
+- scope: SVG가 role=img이고 허용 요소(svg, title, g, rect, line, polygon, text, tspan)만 담는지 판정함. polygon은 흐름도 화살촉에 씀. 차트 의미는 다른 CHART 규칙에서 판정함.
 - exclusions: none
 - fail: `"<svg><circle r=\"4\"></circle></svg>"` (html)
 - pass: `"<svg role=\"img\"><g><rect width=\"10\" height=\"4\"></rect><text>처리 시간</text></g></svg>"` (html)
@@ -139,7 +139,7 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 
 - principle: 의미 보존 (meaning-preservation)
 - purpose: 문장의 수치와 고유명사를 자유 문자열 대신 출처나 계산식이 등록된 참조로 표시함.
-- applies to: report, claim, condition, action, effect, status, summary, metric, calculation
+- applies to: report, claim, condition, item, action, effect, status, summary, metric, calculation
 - stage: static, severity: error, fixable: no
 - scope: 문장 텍스트 노드의 숫자, 등록된 고유명사 원문의 문자열 포함, sourceRef와 from이 모두 없는 수치, 등록되지 않은 계산 입력을 판정함. 숫자 없이 쓴 수량 표현은 판정하지 않음.
 - exclusions: 표 셀의 숫자는 DATA-004에서 판정함. 참조 토큰 안의 값과 이름은 검사하지 않음.
@@ -274,7 +274,7 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 - applies to: markdown, html
 - stage: static, severity: error, fixable: no
 - scope: 클래스명과 무관하게 CSS 선언과 요소 구조로 판정함. 선택자 매칭은 마지막 단순 선택자 기준이며 동적 DOM은 범위 밖임.
-- exclusions: 프로필 구분선 색의 dt, dd, th, td 격자선은 강조 띠로 보지 않음. html, body, 표의 배경과 테마 바탕색과 같은 배경은 허용함.
+- exclusions: 프로필 구분선 색의 dt, dd, th, td 격자선은 강조 띠로 보지 않음. html, body, 표의 배경과 테마 바탕색과 같은 배경은 허용함. 인라인 code의 배경은 프로필 테마의 code 배경색과 같을 때만 허용함.
 - fail: `"<style>li{border-left:4px solid #22aa66}</style><ul><li>기간</li></ul>"` (html)
 - pass: `"<style>dt,dd{border:1px solid #d9d9d9}</style><dl><dt>조치</dt><dd>캐시 적용</dd></dl>"` (html)
 
@@ -546,7 +546,7 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 
 - principle: 읽기 단위와 계층의 일치 (reading-unit)
 - purpose: 문장 경계를 문장 요소 단위로 저장해 표시 화면에서 줄바꿈으로 드러냄.
-- applies to: report, claim, condition, action, effect, status, summary, markdown, html
+- applies to: report, claim, condition, item, action, effect, status, summary, markdown, html
 - stage: static, severity: error, fixable: yes
 - scope: 한 문장 요소에 둘 이상의 문장이 있는 경우를 판정함. fix는 조건 목록처럼 배열인 필드만 요소로 나눔.
 - exclusions: 소수점, 버전 번호, 번호 목록, URL, 괄호 안은 문장 경계로 보지 않음.
@@ -556,10 +556,10 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 ## STRUCT-013
 
 - principle: 의미 보존 (meaning-preservation)
-- purpose: 존재하지 않는 참조, 중복 ID, 순환 집계와 순환 계산, 끊어진 앵커를 거부함.
+- purpose: 존재하지 않는 참조, 중복 ID, 순환 집계와 순환 계산, 끊어진 앵커, 흐름도의 끊긴 간선과 고립 노드와 순환을 거부함.
 - applies to: report, markdown, html
 - stage: static, severity: error, fixable: no
-- scope: 모든 참조 필드와 문장 참조 토큰의 대상 존재와 종류, 전체 ID의 유일성, partOf와 계산 입력의 순환을 판정함. 링크가 주장을 입증하는지는 판정하지 않음.
+- scope: 모든 참조 필드와 문장 참조 토큰의 대상 존재와 종류, 전체 ID의 유일성, partOf와 계산 입력의 순환, 흐름도 안의 노드 ID 중복과 간선 끝점, 간선 없는 노드, 자기 간선과 중복 간선, 순환을 판정함. 링크가 주장을 입증하는지는 판정하지 않음.
 - exclusions: none
 - fail: `{"set":{"/findings/0/evidenceRefs":["m9"]}}` (report)
 - pass: `{"set":{}}` (report)

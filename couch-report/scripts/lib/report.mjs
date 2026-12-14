@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
+import { diagramsOf } from './diagram.mjs';
 import { diagnostic } from './rules.mjs';
 
 const schema = JSON.parse(readFileSync(new URL('../../schemas/report.schema.json', import.meta.url), 'utf8'));
@@ -179,6 +180,7 @@ export function sentenceFields(report) {
   report.findings.forEach((f, i) => {
     add(`/findings/${i}/claim`, 'claim', f.claim);
     f.conditions.forEach((c, j) => add(`/findings/${i}/conditions/${j}`, 'condition', c));
+    (f.items ?? []).forEach((item, j) => add(`/findings/${i}/items/${j}`, 'item', item));
   });
   report.actions.forEach((a, i) => {
     for (const key of ['do', 'target', 'obtains', 'decides', 'when', 'then']) add(`/actions/${i}/${key}`, 'action', a[key]);
@@ -270,6 +272,7 @@ export function referenceGraph(report) {
   for (const [collection, kind] of COLLECTIONS) {
     report[collection].forEach((item, i) => declare(item.id, kind, `/${collection}/${i}`));
   }
+  diagramsOf(report).forEach((d, i) => declare(d.id, 'diagram', `/diagrams/${i}`));
   report.sections.forEach((s, i) => {
     declare(s.id, 'section', `/sections/${i}`);
     s.subsections.forEach((sub, j) => {
@@ -279,6 +282,7 @@ export function referenceGraph(report) {
       ref(`${p}/actionRef`, sub.actionRef, ['action']);
       refList(`${p}/tableRefs`, sub.tableRefs, ['table']);
       refList(`${p}/chartRefs`, sub.chartRefs, ['chart']);
+      refList(`${p}/diagramRefs`, sub.diagramRefs, ['diagram']);
     });
   });
 
@@ -325,6 +329,11 @@ export function referenceGraph(report) {
   report.charts.forEach((c, i) =>
     c.items.forEach((item, j) => ref(`/charts/${i}/items/${j}/metricRef`, item.metricRef, ['metric', 'calculation'])),
   );
+  diagramsOf(report).forEach((d, i) => {
+    refList(`/diagrams/${i}/findingRefs`, d.findingRefs, ['finding']);
+    refList(`/diagrams/${i}/actionRefs`, d.actionRefs, ['action']);
+    d.nodes.forEach((node, j) => ref(`/diagrams/${i}/nodes/${j}/entityRef`, node.entityRef, ['entity']));
+  });
   report.quotes.forEach((q, i) => ref(`/quotes/${i}/sourceRef`, q.sourceRef, ['source']));
   report.directives.forEach((d, i) => refList(`/directives/${i}/refs`, d.refs, null));
   for (const { pointer, text } of sentenceFields(report)) {

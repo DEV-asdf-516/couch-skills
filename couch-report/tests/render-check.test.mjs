@@ -32,6 +32,7 @@ test('built domain reports pass at 320, 390 and 1440 px in light and dark', asyn
     ['approval', withOutput(fixture('approval'), { formats: ['html'] }), ['light']],
     ['perf-artifact', withOutput(fixture('perf'), { target: 'artifact' }), ['light', 'dark']],
     ['purchase-dark', withOutput(fixture('purchase'), { theme: 'dark' }), ['light', 'dark']],
+    ['flow', withOutput(fixture('flow'), { formats: ['html'] }), ['light', 'dark']],
   ];
   for (const [name, report, themes] of cases) {
     const result = await renderCheck(htmlFile(name, renderHtml(report, profile)), { themes });

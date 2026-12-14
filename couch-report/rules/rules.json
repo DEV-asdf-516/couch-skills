@@ -249,7 +249,7 @@
     {
       "id": "STRUCT-013",
       "principle": "meaning-preservation",
-      "purpose": "존재하지 않는 참조, 중복 ID, 순환 집계와 순환 계산, 끊어진 앵커를 거부함.",
+      "purpose": "존재하지 않는 참조, 중복 ID, 순환 집계와 순환 계산, 끊어진 앵커, 흐름도의 끊긴 간선과 고립 노드와 순환을 거부함.",
       "appliesTo": [
         "report",
         "markdown",
@@ -260,7 +260,7 @@
       "severity": "error",
       "fixable": false,
       "exclusions": [],
-      "scope": "모든 참조 필드와 문장 참조 토큰의 대상 존재와 종류, 전체 ID의 유일성, partOf와 계산 입력의 순환을 판정함. 링크가 주장을 입증하는지는 판정하지 않음.",
+      "scope": "모든 참조 필드와 문장 참조 토큰의 대상 존재와 종류, 전체 ID의 유일성, partOf와 계산 입력의 순환, 흐름도 안의 노드 ID 중복과 간선 끝점, 간선 없는 노드, 자기 간선과 중복 간선, 순환을 판정함. 링크가 주장을 입증하는지는 판정하지 않음.",
       "examples": {
         "fail": [
           {
@@ -293,6 +293,39 @@
                 "/metrics/0/partOf": "m2"
               }
             }
+          },
+          {
+            "kind": "report",
+            "value": {
+              "set": {
+                "/entities/-": {
+                  "id": "e2",
+                  "text": "보관 저장소",
+                  "kind": "name"
+                },
+                "/diagrams/-": {
+                  "id": "d1",
+                  "title": "처리 흐름",
+                  "kind": "flow",
+                  "nodes": [
+                    {
+                      "id": "n1",
+                      "entityRef": "e1"
+                    },
+                    {
+                      "id": "n2",
+                      "entityRef": "e2"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "n1",
+                      "to": "n3"
+                    }
+                  ]
+                }
+              }
+            }
           }
         ],
         "pass": [
@@ -300,6 +333,39 @@
             "kind": "report",
             "value": {
               "set": {}
+            }
+          },
+          {
+            "kind": "report",
+            "value": {
+              "set": {
+                "/entities/-": {
+                  "id": "e2",
+                  "text": "보관 저장소",
+                  "kind": "name"
+                },
+                "/diagrams/-": {
+                  "id": "d1",
+                  "title": "처리 흐름",
+                  "kind": "flow",
+                  "nodes": [
+                    {
+                      "id": "n1",
+                      "entityRef": "e1"
+                    },
+                    {
+                      "id": "n2",
+                      "entityRef": "e2"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "n1",
+                      "to": "n2"
+                    }
+                  ]
+                }
+              }
             }
           }
         ]
@@ -355,6 +421,7 @@
         "report",
         "claim",
         "condition",
+        "item",
         "action",
         "effect",
         "status",
@@ -1257,6 +1324,7 @@
         "report",
         "claim",
         "condition",
+        "item",
         "action",
         "effect",
         "status",
@@ -1762,7 +1830,8 @@
       "fixable": false,
       "exclusions": [
         "프로필 구분선 색의 dt, dd, th, td 격자선은 강조 띠로 보지 않음.",
-        "html, body, 표의 배경과 테마 바탕색과 같은 배경은 허용함."
+        "html, body, 표의 배경과 테마 바탕색과 같은 배경은 허용함.",
+        "인라인 code의 배경은 프로필 테마의 code 배경색과 같을 때만 허용함."
       ],
       "scope": "클래스명과 무관하게 CSS 선언과 요소 구조로 판정함. 선택자 매칭은 마지막 단순 선택자 기준이며 동적 DOM은 범위 밖임.",
       "patterns": {
@@ -1779,6 +1848,10 @@
           {
             "kind": "html",
             "value": "<style>dt,dd{border:1px solid #d9d9d9}</style><dl><dt>조치</dt><dd>캐시 적용</dd></dl>"
+          },
+          {
+            "kind": "html",
+            "value": "<style>code{background:#f2f2f2}</style><p><code>job_id</code></p>"
           }
         ]
       }
@@ -1857,7 +1930,7 @@
       "severity": "error",
       "fixable": false,
       "exclusions": [],
-      "scope": "보고서 입력에서는 막대마다 대상 이름과 단위를 만들 수 있는지 판정함. HTML에서는 SVG 막대마다 같은 묶음 안에 이름 텍스트와 수치 텍스트가 있는지 판정함.",
+      "scope": "보고서 입력에서는 막대마다 대상 이름과 단위를 만들 수 있는지 판정함. HTML에서는 SVG 막대마다 같은 묶음 안에 이름 텍스트와 수치 텍스트가 있는지, 흐름도(data-kind=\"flow\") 노드마다 이름 텍스트가 하나 있는지 판정함.",
       "examples": {
         "fail": [
           {
@@ -2349,17 +2422,18 @@
     {
       "id": "CHART-008",
       "principle": "reading-unit",
-      "purpose": "직접 라벨을 배치할 수 없거나 구별 가능한 팔레트가 부족하면 차트를 분리하거나 수치표로 표현함.",
+      "purpose": "직접 라벨을 배치할 수 없거나 구별 가능한 팔레트가 부족하면 차트나 흐름도를 분리하거나 수치표로 표현함.",
       "appliesTo": [
         "report",
-        "chart"
+        "chart",
+        "diagram"
       ],
       "stage": "static",
       "checker": "chart.chartFit",
       "severity": "error",
       "fixable": false,
       "exclusions": [],
-      "scope": "범주 색 수가 색상표의 범주 색보다 많은지와, 320px 화면에서 추정한 라벨 너비(한글 1em, 그 밖의 문자 0.6em)가 라벨 칸을 넘는지 판정함.",
+      "scope": "범주 색 수가 색상표의 범주 색보다 많은지와, 320px 화면에서 추정한 라벨 너비(한글 1em, 그 밖의 문자 0.6em)가 라벨 칸을 넘는지 판정함. 흐름도는 노드 수가 프로필 상한을 넘는지, 넓은 배치와 좁은 배치에서 노드 라벨이 정해진 너비에 들어가는지, 간선이 다른 노드를 지나는지 판정함.",
       "examples": {
         "fail": [
           {
@@ -2400,6 +2474,39 @@
                 }
               }
             }
+          },
+          {
+            "kind": "report",
+            "value": {
+              "set": {
+                "/entities/-": {
+                  "id": "e2",
+                  "text": "수집 작업 결과를 한곳에 모아 오래 보관하는 공용 보관 저장소",
+                  "kind": "name"
+                },
+                "/diagrams/-": {
+                  "id": "d1",
+                  "title": "처리 흐름",
+                  "kind": "flow",
+                  "nodes": [
+                    {
+                      "id": "n1",
+                      "entityRef": "e1"
+                    },
+                    {
+                      "id": "n2",
+                      "entityRef": "e2"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "n1",
+                      "to": "n2"
+                    }
+                  ]
+                }
+              }
+            }
           }
         ],
         "pass": [
@@ -2421,6 +2528,39 @@
                       "id": "b2",
                       "metricRef": "m2",
                       "color": "decrease"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "kind": "report",
+            "value": {
+              "set": {
+                "/entities/-": {
+                  "id": "e2",
+                  "text": "보관 저장소",
+                  "kind": "name"
+                },
+                "/diagrams/-": {
+                  "id": "d1",
+                  "title": "처리 흐름",
+                  "kind": "flow",
+                  "nodes": [
+                    {
+                      "id": "n1",
+                      "entityRef": "e1"
+                    },
+                    {
+                      "id": "n2",
+                      "entityRef": "e2"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "n1",
+                      "to": "n2"
                     }
                   ]
                 }
@@ -2470,7 +2610,7 @@
       "severity": "error",
       "fixable": false,
       "exclusions": [],
-      "scope": "SVG가 role=img이고 허용 요소(svg, title, g, rect, line, text, tspan)만 담는지 판정함. 차트 의미는 다른 CHART 규칙에서 판정함.",
+      "scope": "SVG가 role=img이고 허용 요소(svg, title, g, rect, line, polygon, text, tspan)만 담는지 판정함. polygon은 흐름도 화살촉에 씀. 차트 의미는 다른 CHART 규칙에서 판정함.",
       "patterns": {
         "svgElements": [
           "svg",
@@ -2478,6 +2618,7 @@
           "g",
           "rect",
           "line",
+          "polygon",
           "text",
           "tspan"
         ]
@@ -2493,6 +2634,10 @@
           {
             "kind": "html",
             "value": "<svg role=\"img\"><g><rect width=\"10\" height=\"4\"></rect><text>처리 시간</text></g></svg>"
+          },
+          {
+            "kind": "html",
+            "value": "<svg role=\"img\" data-kind=\"flow\"><g><line x1=\"0\" y1=\"5\" x2=\"20\" y2=\"5\" stroke=\"currentColor\"></line><polygon points=\"26,5 20,8 20,2\" fill=\"currentColor\"></polygon></g></svg>"
           }
         ]
       }

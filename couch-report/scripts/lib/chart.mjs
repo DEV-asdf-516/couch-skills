@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { add, div, isZero, mul, parseDecimal, roundDecimal, sub } from './decimal.mjs';
+import { diagramFit } from './diagram.mjs';
 
 const profile = JSON.parse(readFileSync(new URL('../../rules/profiles/default.json', import.meta.url), 'utf8'));
 const DIRECTIONAL = new Set(['increase', 'decrease']);
@@ -12,7 +13,7 @@ const compare = (a, b) => {
   return d.n > 0n ? 1 : d.n < 0n ? -1 : 0;
 };
 
-function labelWidth(text, size) {
+export function labelWidth(text, size) {
   let tenths = 0;
   for (const ch of text) tenths += /\p{Script=Hangul}/u.test(ch) ? 10 : 6;
   return (tenths * size) / 10;
@@ -84,7 +85,7 @@ function eachChart(report, visit) {
 const metricOf = (report, id) => report.metrics.find((m) => m.id === id);
 
 export function directLabels(context, rule) {
-  if (context.doc) return svgBars(context.doc).filter((bar) => !bar.labelled).map((bar) => ({ ...bar.at, message: 'bar has no direct name and value label', field: 'svg' }));
+  if (context.doc) return svgBars(context.doc).filter((bar) => !bar.labelled).map((bar) => ({ ...bar.at, message: bar.flow ? 'diagram node has no single direct name label' : 'bar has no direct name and value label', field: 'svg' }));
   const { report } = context;
   return eachChart(report, (chart, pointer, found) =>
     chart.items.forEach((item, j) => {
@@ -178,7 +179,7 @@ export function semanticColors({ report }) {
 
 export function chartFit({ report }) {
   const categories = Object.keys(profile.palette).filter(isCategory);
-  return eachChart(report, (chart, pointer, found) => {
+  const charts = eachChart(report, (chart, pointer, found) => {
     const usedCategories = chart.items.filter((item) => isCategory(item.color));
     const unknown = usedCategories.find((item) => !categories.includes(item.color));
     if (usedCategories.length > categories.length || unknown) {
@@ -192,6 +193,7 @@ export function chartFit({ report }) {
       }
     });
   });
+  return [...charts, ...diagramFit(report, profile)];
 }
 
 export function chartNeutrals({ doc }) {
@@ -213,7 +215,7 @@ function svgShapes(doc) {
 
 function svgBars(doc, perSvg = false) {
   if (perSvg) {
-    return doc.svgs.map((svg) => {
+    return doc.svgs.filter((svg) => svg.attrs['data-kind'] !== 'flow').map((svg) => {
       const inside = doc.elements.filter((e) => e.ancestors.includes(svg));
       const shown = inside.filter((e) => e.tag === 'text').map((e) => textOf(e.node)).join(' ');
       const hiddenText = [...inside.filter((e) => e.tag === 'title').map((e) => textOf(e.node)), ...[svg, ...inside].map((e) => e.attrs.title ?? '')].join(' ');
@@ -226,7 +228,8 @@ function svgBars(doc, perSvg = false) {
     .map((rect) => {
       const group = rect.ancestors.at(-1);
       const texts = doc.elements.filter((e) => e.tag === 'text' && group.tag !== 'svg' && e.ancestors.includes(group)).map((e) => textOf(e.node).trim());
-      const labelled = texts.filter(Boolean).length >= 2 && texts.some((t) => /\p{Nd}/u.test(t));
-      return { at: at(rect), labelled };
+      const flow = rect.ancestors.some((a) => a.tag === 'svg' && a.attrs['data-kind'] === 'flow');
+      const labelled = flow ? texts.filter(Boolean).length === 1 : texts.filter(Boolean).length >= 2 && texts.some((t) => /\p{Nd}/u.test(t));
+      return { at: at(rect), labelled, flow };
     });
 }

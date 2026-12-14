@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { chartSvg, escapeXml } from './chart.mjs';
 import { reportCommentsScript } from './comments.mjs';
+import { diagramsOf, flowSvg } from './diagram.mjs';
 import { evaluateCalculation } from './data.mjs';
 import { emphasis as documentEmphasis } from './design.mjs';
 import { fontFaceCss } from './fonts.mjs';
@@ -112,7 +113,7 @@ function actionList(action, report, mark) {
   const fields = [
     ['do', '조치', lines.map((line) => inline(line, report)).join('<br>')],
     ['effect', effectLabel(action), inline(action.effect.sentence, report)],
-    ...(action.conditions.length ? [['conditions', '산정 조건', list(action.conditions.map((c) => inline(c, report)))]] : []),
+    ...(action.conditions?.length ? [['conditions', '산정 조건', list(action.conditions.map((c) => inline(c, report)))]] : []),
     ['status', '현황', inline(action.status, report)],
   ];
   return `<dl>${fields.map(([field, label, value]) => `<dt>${label}</dt><dd${mark(`actions/${action.id}/${field}`)}>${value}</dd>`).join('')}</dl>`;
@@ -143,13 +144,17 @@ function body(report, profile, mark) {
         const target = homes.get(f.actionRefs[0]);
         const lines = [f.claim, ...f.conditions].map((text) => inline(text, report));
         if (target !== home) lines.push(jump('조치', target));
-        return lines.join('<br>');
+        return lines.join('<br>') + list((f.items ?? []).map((item) => inline(item, report)));
       });
       out.push(list(findings, (i) => mark(`findings/${sub.findingRefs[i]}`)));
       for (const id of sub.tableRefs ?? []) out.push(table(find('tables', id), report, mark));
       for (const id of sub.chartRefs ?? []) {
         const chart = find('charts', id);
         out.push(`<figure${mark(`charts/${id}`)}><figcaption>${esc(chart.title)}</figcaption>${chartSvg(chart, report, profile)}</figure>`);
+      }
+      for (const id of sub.diagramRefs ?? []) {
+        const diagram = diagramsOf(report).find((d) => d.id === id);
+        out.push(`<figure${mark(`diagrams/${id}`)}><figcaption>${esc(diagram.title)}</figcaption>${flowSvg(diagram, report, profile)}</figure>`);
       }
       if (sub.actionRef !== undefined) out.push(actionList(find('actions', sub.actionRef), report, mark));
     }
@@ -171,7 +176,7 @@ function body(report, profile, mark) {
 
 function tokenCss(profile, dark) {
   const { size, space, themes, chart } = profile.tokens;
-  const colors = (theme) => `--bg: ${theme.background}; --ink: ${theme.ink}; --muted: ${theme.muted}; --rule: ${theme.rule};`;
+  const colors = (theme) => `--bg: ${theme.background}; --ink: ${theme.ink}; --muted: ${theme.muted}; --rule: ${theme.rule}; --code-bg: ${theme.codeBackground};`;
   const root = [
     `:root { ${colors(themes.light)}`,
     `--max-width: ${space.maxWidth}; --side-padding: ${space.sidePadding}; --block-space: ${space.block}; --section-space: ${space.section}; --cell-padding: ${space.cell};`,

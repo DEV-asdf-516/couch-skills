@@ -29,7 +29,7 @@ const ALLOWED_TAGS = new Set(['html', 'head', 'meta', 'title', 'style', 'body', 
 const ALLOWED_CLASSES = new Set(['meta', 'table-wrap', 'num', 'jump']);
 const metricPattern = new RegExp(rules.find((r) => r.id === 'DESIGN-005').patterns.metric, 'u');
 
-for (const name of ['perf', 'purchase', 'approval']) {
+for (const name of ['perf', 'purchase', 'approval', 'flow']) {
   test(`${name}: two builds are byte-identical and parse back without STRUCT or DESIGN diagnostics`, async () => {
     const report = bothFormats(fixture(name));
     const first = await buildReport(workspace(report));

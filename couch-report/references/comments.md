@@ -15,7 +15,7 @@
 
 1. `../../couch-comments/README.md` 의 "Claude 가 반영할 때" 절차로 열린 코멘트를 읽는다.
 2. `anchor` 는 report.json 안의 위치다. `<묶음>/<id>` 이고 뒤에 필드나 행이 붙는다.
-   - `findings/<id>`, `actions/<id>/do|effect|conditions|status`, `tables/<id>`, `tables/<id>/rows/<행 id>`, `charts/<id>`, `sections/<id>`, `subsections/<id>`, `sources/<id>`, `document/name|meta`
+   - `findings/<id>`, `actions/<id>/do|effect|conditions|status`, `tables/<id>`, `tables/<id>/rows/<행 id>`, `charts/<id>`, `diagrams/<id>`, `sections/<id>`, `subsections/<id>`, `sources/<id>`, `document/name|meta`
    - `actions/<id>/do` 에는 `target`·`obtains`·`decides`·`when`·`then` 문장도 함께 보인다.
    - `summaryRefs/<ref>`, `recommendationRefs/<조치 id>`: 요약·권장 목록의 항목. 문장은 가리키는 항목에서 온다.
    - `quote` 는 코멘트를 남길 때 보이던 글이다. 지금 글과 다르면 그 뒤 바뀐 것이다.

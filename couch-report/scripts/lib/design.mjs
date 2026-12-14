@@ -193,9 +193,9 @@ export function decoration({ doc }, rule) {
     }
     const blockTarget = targets.some((t) => !['html', 'body', ...TABLE_PARTS].includes(t.type));
     for (const d of list.filter((x) => ['background', 'background-color'].includes(x.property))) {
-      const page = parseColor(tokens[theme].background);
+      const allowed = [tokens[theme].background, ...(targets.every((t) => t.type === 'code') ? [tokens[theme].codeBackground] : [])].map(parseColor);
       const own = colors(d.resolved);
-      if (blockTarget && own.length && !own.every((c) => sameColor(c, page))) {
+      if (blockTarget && own.length && !own.every((c) => allowed.some((a) => sameColor(c, a)))) {
         found.push({ ...at(d), message: `background box ${d.value} in ${cssRule.selector ?? 'style attribute'}`, field: d.property });
       }
     }

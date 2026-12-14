@@ -12,11 +12,12 @@
 
 - `metrics`: `raw`(원문 표기), `value`(소수 문자열), `unit`, `period`, `subject`(대상 id), `sourceRef`, `locator`, `certainty`(observed|estimated|conditional|unverified). 강조할 핵심 값에 `key: true` 를 하나 이상 둔다.
 - `calculations`: `op`(add, sub, mul, div, sum, mean, ratio, pctChange), `inputs`, `axis`(period|group), `unit`, `round {places, mode}`, `display`(signed|abs). 값은 스크립트가 정확히 계산하므로 결과를 직접 쓰지 않는다.
-- `findings`: `kind`(status|cause), `claim`(한 문장), `conditions`, `certainty`, `evidenceRefs`, `actionRefs`(하나 이상).
-- `actions`: `kind` direct|investigate|conditional, `do`, `effect {kind, sentence}`(kind: money|time|errorRate|throughput|qualitative), `conditions`, `status`, `findingRefs`, `entityRefs`. investigate 는 `target`·`obtains`·`decides`, conditional 은 `when`·`then` 이 더 필요하다.
-- `sections[].subsections[]`: 순서만 적는다. 번호와 앵커는 렌더러가 만든다.
+- `findings`: `kind`(status|cause), `claim`(한 문장), `conditions`, `certainty`, `evidenceRefs`, `actionRefs`(하나 이상). 주장에 딸린 항목 나열은 `items`(선택, 명사구 허용)에 하나씩 넣으면 주장 아래 하위 목록으로 나온다. `conditions` 는 산정·적용 조건에만 쓴다.
+- `actions`: `kind` direct|investigate|conditional, `do`, `effect {kind, sentence}`(kind: money|time|errorRate|throughput|qualitative), `conditions`(선택), `status`, `findingRefs`, `entityRefs`. investigate 는 `target`·`obtains`·`decides`, conditional 은 `when`·`then` 이 더 필요하다.
+- `sections[].subsections[]`: 순서만 적는다. 번호와 앵커는 렌더러가 만든다. 표·차트·흐름도는 `tableRefs`·`chartRefs`·`diagramRefs` 로 붙인다.
 - `summaryRefs`(finding·지표 참조), `recommendationRefs`(우선순위 순 조치).
 - `tables`: 셀에는 숫자 대신 `{m:id}` 나 짧은 라벨만. `charts`: 가로 막대만, 항목마다 `metricRef` 와 색 id(neutral, increase, decrease, category-N).
+- `diagrams`(선택): 흐름도만. `{id, title, kind: "flow", nodes: [{id, entityRef, color?}], edges: [{from, to}]}`. 노드 이름은 `entityRef` 가 가리키는 대상 이름이라 자유 문자열을 받지 않는다. 노드 id 는 그 흐름도 안에서만 쓴다. 색은 neutral 이나 category-N. 배치는 렌더러가 정한다(넓은 화면은 왼쪽→오른쪽, 좁은 화면은 위→아래). 간선 없는 노드, 순환, 다른 노드를 가로지르는 간선은 lint 가 거부하고 노드는 프로필 상한(기본 12개)까지만 둔다. Markdown 에서는 같은 데이터로 `mermaid flowchart LR` 블록이 나온다.
 - `directives`: 사용자가 특정 문장을 그대로 두라고 했을 때만 `{id, instruction, kind: "preserve", rules, refs}` 로 적는다. 도구가 스스로 만들지 않는다.
 
 ## 예시 (가상 값)

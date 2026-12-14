@@ -90,18 +90,34 @@
       "labelSize": 12,
       "maxDisplayWidth": "480px"
     },
+    "diagram": {
+      "wideWidth": 480,
+      "narrowWidth": 280,
+      "maxTextWidth": 140,
+      "lineHeight": 16,
+      "padX": 8,
+      "padY": 6,
+      "nodeGap": 12,
+      "layerGap": 36,
+      "labelSize": 12,
+      "arrow": 6,
+      "maxNodes": 12,
+      "maxLines": 3
+    },
     "themes": {
       "light": {
         "ink": "#1a1a1a",
         "muted": "#5c5c5c",
         "rule": "#d9d9d9",
-        "background": "#ffffff"
+        "background": "#ffffff",
+        "codeBackground": "#f2f2f2"
       },
       "dark": {
         "ink": "#e6e6e6",
         "muted": "#a6a6a6",
         "rule": "#3a3a3a",
-        "background": "#121212"
+        "background": "#121212",
+        "codeBackground": "#262626"
       }
     }
   },

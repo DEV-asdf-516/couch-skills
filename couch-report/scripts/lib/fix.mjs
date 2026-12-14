@@ -55,7 +55,7 @@ export function fixReport(input) {
   const arrays = new Set();
   for (const { pointer } of sentenceFields(report)) {
     const parent = pointer.slice(0, pointer.lastIndexOf('/'));
-    if (/\/conditions$/.test(parent)) arrays.add(parent);
+    if (/\/(conditions|items)$/.test(parent)) arrays.add(parent);
     else if (!/\/cells$/.test(parent)) {
       const before = getAt(report, pointer);
       const { text, kinds } = cleanSentence(before);
