@@ -51,6 +51,7 @@ jobs:
         with:
           path: binaries
       - run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci --prefix couch-report
       - run: npm test
       - name: Publish
         run: |
