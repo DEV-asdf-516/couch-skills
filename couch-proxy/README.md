@@ -34,13 +34,13 @@ macOS, Linux, Windows 모두 같은 명령입니다.
 npx couch-skills@latest proxy setup
 ```
 
-스킬을 설치한 다음 아래 순서로 설정합니다. 앞 단계에서 막히면 아무것도 바꾸지 않고 멈춥니다.
+스킬을 설치한 다음 아래 순서로 설정합니다. 1~2단계에서 막히면 아무것도 바꾸지 않고 멈춥니다. 처음 설치하다 3~4단계에서 막히면 등록한 서비스를 지우고 멈춥니다. 복사한 파일은 `~/.claude/advisor-proxy`에 남습니다. 이미 설치된 상태에서 다시 실행하다 3~4단계에서 막히면 이전 파일, 서비스 정의 파일, `settings.json`을 그대로 되돌리고, 서비스도 실행·자동 시작 여부를 이전 상태로 맞춥니다. 같은 이름의 서비스가 있는데 실행 파일과 인자가 `couch-proxy.json`에 기록된 명령과 정확히 같지 않으면 couch-proxy가 만든 것인지 알 수 없으므로 setup과 uninstall이 손대지 않고 멈춥니다. `settings.json`은 5단계에서만 바꿉니다.
 
 1. Python과 mitmdump를 찾고, mitmdump가 없으면 설치합니다.
 2. 포트 8788, 8789가 비어 있는지, `settings.json`에 다른 `HTTPS_PROXY`가 없는지 확인합니다.
 3. 프록시 파일을 `~/.claude/advisor-proxy`에 복사하고 서비스를 등록합니다. mitmdump가 이 폴더에 이 컴퓨터 전용 CA를 만듭니다.
 4. mitmdump와 프록시를 거쳐 api.anthropic.com에 실제 요청을 보내고, 요청이 프록시 로그에 남았는지 확인합니다.
-5. `~/.claude/settings.json`을 백업하고 `env`에 `HTTPS_PROXY`, `NO_PROXY`, `NODE_EXTRA_CA_CERTS`를 넣습니다. `advisorModel`이 없으면 `fable`을 넣습니다.
+5. `~/.claude/settings.json`을 백업하고 `env`에 `HTTPS_PROXY`, `NO_PROXY`, `NODE_EXTRA_CA_CERTS`를 넣습니다. `advisorModel`이 없으면 `fable`을 넣습니다. 바꾸기 전 값은 `couch-proxy.json`에 적어 두고 `disable`과 `uninstall`이 되돌립니다. setup 뒤에 사용자가 바꾼 값은 그대로 둡니다. `couch-proxy.json`에 기록이 없으면 어느 값을 setup이 넣었는지 알 수 없으므로 `settings.json`을 건드리지 않고 알리기만 합니다.
 
 끝나면 열려 있는 Claude Code 세션을 다시 시작합니다.
 
@@ -71,7 +71,7 @@ npx couch-skills@latest proxy setup
 2. 열린 Claude Code 세션을 모두 다시 시작합니다.
 3. `stop`으로 서비스를 멈춥니다.
 
-프록시를 쓰는 세션이 남아 있을 때 `stop`하면 그 세션은 API에 연결하지 못합니다. 완전히 지우려면 `uninstall`을 실행합니다. 로그, 백업, CA 키는 `~/.claude/advisor-proxy`에 남습니다.
+프록시를 쓰는 세션이 남아 있을 때 `stop`하면 그 세션은 API에 연결하지 못합니다. 완전히 지우려면 `uninstall`을 실행합니다. `settings.json`이 아직 프록시를 가리키는데 되돌릴 기록이 없으면 `uninstall`은 서비스를 남겨 두고 멈춥니다. `env`에서 `HTTPS_PROXY`를 직접 지운 뒤 다시 실행합니다. 로그, 백업, CA 키는 `~/.claude/advisor-proxy`에 남습니다.
 
 ## 기존 설치가 있을 때
 

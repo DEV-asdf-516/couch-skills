@@ -216,6 +216,20 @@ class Proxy(BaseHTTPRequestHandler):
         except CLIENT_GONE_ERRORS as exc:
             raise ClientGone() from exc
 
+    def _read_body(self):
+        if "chunked" not in (self.headers.get("Transfer-Encoding") or "").lower():
+            return self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        parts = []
+        while True:
+            size = int(self.rfile.readline().split(b";")[0].strip(), 16)
+            if size == 0:
+                break
+            parts.append(self.rfile.read(size))
+            self.rfile.readline()
+        while self.rfile.readline() not in (b"\r\n", b"\n", b""):
+            pass
+        return b"".join(parts)
+
     def do_GET(self):
         if self.path == HEALTH_PATH:
             self._send_json(200, {"ok": True, "max_uses": MAX_USES, "max_tokens": MAX_TOKENS,
@@ -230,11 +244,14 @@ class Proxy(BaseHTTPRequestHandler):
         started = time.monotonic()
         is_messages = self.command == "POST" and self.path.split("?")[0].endswith("/v1/messages")
         record = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "path": self.path.split("?")[0]}
+        probe = self.headers.get("X-Couch-Proxy-Probe")
+        if probe:
+            record["probe"] = probe
         usage = Usage()
         upstream = None
         try:
             try:
-                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                body = self._read_body()
                 executor_model = None
                 if is_messages:
                     body, executor_model = rewrite_advisor(body)
@@ -252,7 +269,7 @@ class Proxy(BaseHTTPRequestHandler):
                 upstream = http.client.HTTPSConnection(UPSTREAM.netloc, timeout=UPSTREAM_TIMEOUT, context=TLS)
             else:
                 upstream = http.client.HTTPConnection(UPSTREAM.netloc, timeout=UPSTREAM_TIMEOUT)
-            headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_HEADERS}
+            headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_HEADERS and k.lower() != "x-couch-proxy-probe"}
             headers["Accept-Encoding"] = "identity"
             headers["Content-Length"] = str(len(body))
             try:

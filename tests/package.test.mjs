@@ -76,30 +76,68 @@ test('couch-proxy installs as an executable CLI and leaves settings alone until 
   writeFileSync(settings, '{}');
   const result = install(dir, home, 'couch-proxy');
   assert.equal(result.status, 0, result.stderr);
-  const cli = join(home, '.claude/skills/couch-proxy/couch-proxy');
-  assert.ok(statSync(cli).mode & 0o100);
-  const help = spawnSync(cli, ['--help'], { encoding: 'utf8' });
+  const skill = join(home, '.claude/skills/couch-proxy');
+  // Windows runs the .cmd launcher through cmd.exe, whose /s strips the outer quotes; macOS and Linux run the shell launcher directly.
+  const help = process.platform === 'win32'
+    ? spawnSync('cmd.exe', ['/d', '/s', '/c', `""${join(skill, 'couch-proxy.cmd')}" --help"`], { encoding: 'utf8', windowsVerbatimArguments: true })
+    : spawnSync(join(skill, 'couch-proxy'), ['--help'], { encoding: 'utf8' });
+  if (process.platform !== 'win32') assert.ok(statSync(join(skill, 'couch-proxy')).mode & 0o100);
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /couch-proxy setup/);
   assert.equal(readFileSync(settings, 'utf8'), '{}');
 });
 
-test('couch-skills proxy forwards to the installed CLI, and disable removes only its own route', () => {
+test('couch-skills proxy forwards to the installed CLI, and disable leaves a route it has no record of', () => {
   const dir = unpacked();
   const home = tempDir();
   assert.equal(install(dir, home, 'couch-proxy').status, 0);
   const settings = join(home, '.claude/settings.json');
   const proxy = (...args) => spawnSync(process.execPath, [join(dir, 'bin/couch-skills.mjs'), 'proxy', ...args], { encoding: 'utf8', env: { ...process.env, HOME: home } });
   const route = { HTTPS_PROXY: 'http://127.0.0.1:8789', NO_PROXY: 'localhost', NODE_EXTRA_CA_CERTS: '/ca.pem' };
-  writeFileSync(settings, JSON.stringify({ model: 'opus', env: { FOO: '1', ...route } }));
-  assert.equal(proxy('disable').status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(settings, 'utf8')), { model: 'opus', env: { FOO: '1' } });
+  const unrecorded = JSON.stringify({ model: 'opus', env: { FOO: '1', ...route } });
+  writeFileSync(settings, unrecorded);
+  const blind = proxy('disable');
+  assert.equal(blind.status, 0);
+  assert.match(blind.stdout, /no record of what setup changed/);
+  assert.equal(readFileSync(settings, 'utf8'), unrecorded);
   const other = JSON.stringify({ env: { ...route, HTTPS_PROXY: 'http://corp:3128' } });
   writeFileSync(settings, other);
   const kept = proxy('disable');
   assert.equal(kept.status, 0);
   assert.match(kept.stdout, /left unchanged/);
   assert.equal(readFileSync(settings, 'utf8'), other);
+});
+
+test('couch-skills proxy disable puts back the values setup replaced and keeps the file mode', () => {
+  const dir = unpacked();
+  const home = tempDir();
+  assert.equal(install(dir, home, 'couch-proxy').status, 0);
+  const settings = join(home, '.claude/settings.json');
+  const state = join(home, '.claude/advisor-proxy/couch-proxy.json');
+  mkdirSync(join(home, '.claude/advisor-proxy'), { recursive: true });
+  const routed = { HTTPS_PROXY: 'http://127.0.0.1:8789', NO_PROXY: 'corp,localhost,127.0.0.1,::1', NODE_EXTRA_CA_CERTS: '/ca.pem' };
+  writeFileSync(state, JSON.stringify({ saved: { NO_PROXY: 'corp', ANTHROPIC_BASE_URL: 'https://gw' }, routed, addedModel: 'fable' }));
+  writeFileSync(settings, JSON.stringify({ advisorModel: 'fable', env: { ...routed, NODE_EXTRA_CA_CERTS: '/mine.pem' } }), { mode: 0o600 });
+  const result = spawnSync(process.execPath, [join(dir, 'bin/couch-skills.mjs'), 'proxy', 'disable'], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(settings, 'utf8')), { env: { NO_PROXY: 'corp', NODE_EXTRA_CA_CERTS: '/mine.pem', ANTHROPIC_BASE_URL: 'https://gw' } });
+  if (process.platform !== 'win32') assert.equal(statSync(settings).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(readFileSync(state, 'utf8')), {});
+});
+
+test('couch-skills proxy disable restores each key on its own after the user changed HTTPS_PROXY', () => {
+  const dir = unpacked();
+  const home = tempDir();
+  assert.equal(install(dir, home, 'couch-proxy').status, 0);
+  const settings = join(home, '.claude/settings.json');
+  const state = join(home, '.claude/advisor-proxy/couch-proxy.json');
+  mkdirSync(join(home, '.claude/advisor-proxy'), { recursive: true });
+  const routed = { HTTPS_PROXY: 'http://127.0.0.1:8789', NO_PROXY: 'localhost,127.0.0.1,::1', NODE_EXTRA_CA_CERTS: '/ca.pem' };
+  writeFileSync(state, JSON.stringify({ saved: { ANTHROPIC_BASE_URL: 'https://gw' }, routed, addedModel: 'fable' }));
+  writeFileSync(settings, JSON.stringify({ advisorModel: 'fable', env: { ...routed, HTTPS_PROXY: 'http://corp:3128' } }));
+  const result = spawnSync(process.execPath, [join(dir, 'bin/couch-skills.mjs'), 'proxy', 'disable'], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(settings, 'utf8')), { env: { HTTPS_PROXY: 'http://corp:3128', ANTHROPIC_BASE_URL: 'https://gw' } });
 });
 
 test('a later install keeps the skills that are already linked', () => {
