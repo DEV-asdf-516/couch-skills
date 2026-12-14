@@ -1,0 +1,17 @@
+[package]
+name = "couch-toss"
+version = "0.1.0"
+edition = "2024"
+description = "Runs a ChatGPT review loop for the changes of a Claude Code session"
+publish = false
+
+[dependencies]
+clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+couch-handover = { path = "../couch-handover" }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+sha2 = "0.11"
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+yaml_serde = "0.10.7"

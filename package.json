@@ -1,7 +1,7 @@
 {
   "name": "couch-skills",
-  "version": "0.1.1",
-  "description": "Claude Code skills for phone code review, checked reports, Korean prose checks and conversation export",
+  "version": "0.2.0",
+  "description": "Claude Code skills for phone code review, checked reports, Korean prose checks, conversation export and ChatGPT review loops",
   "keywords": ["claude", "claude-code", "skills", "code-review", "korean"],
   "license": "MIT",
   "repository": {
@@ -26,6 +26,9 @@
     "couch-handover/SKILL.md",
     "couch-handover/README.md",
     "couch-handover/references/",
+    "couch-toss/SKILL.md",
+    "couch-toss/README.md",
+    "couch-toss/references/",
     "!**/tests",
     "!**/.DS_Store"
   ],
@@ -33,9 +36,13 @@
     "test": "node --test tests/*.test.mjs"
   },
   "optionalDependencies": {
-    "couch-handover-darwin-arm64": "0.1.0",
-    "couch-handover-darwin-x64": "0.1.0",
-    "couch-handover-linux-arm64": "0.1.0",
-    "couch-handover-linux-x64": "0.1.0"
+    "couch-handover-darwin-arm64": "0.1.1",
+    "couch-handover-darwin-x64": "0.1.1",
+    "couch-handover-linux-arm64": "0.1.1",
+    "couch-handover-linux-x64": "0.1.1",
+    "couch-toss-darwin-arm64": "0.1.0",
+    "couch-toss-darwin-x64": "0.1.0",
+    "couch-toss-linux-arm64": "0.1.0",
+    "couch-toss-linux-x64": "0.1.0"
   }
 }

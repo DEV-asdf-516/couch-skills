@@ -12,24 +12,25 @@ jobs:
   binary:
     strategy:
       matrix:
-        include:
+        skill: [couch-handover, couch-toss]
+        host:
           - { platform: darwin-arm64, runner: macos-15, target: aarch64-apple-darwin }
           - { platform: darwin-x64, runner: macos-15-intel, target: x86_64-apple-darwin }
           - { platform: linux-arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
           - { platform: linux-x64, runner: ubuntu-24.04, target: x86_64-unknown-linux-musl }
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.host.runner }}
     defaults:
       run:
-        working-directory: couch-handover
+        working-directory: ${{ matrix.skill }}
     steps:
       - uses: actions/checkout@v6
-      - run: rustup toolchain install 1.100.1 --profile minimal --target ${{ matrix.target }} && rustup default 1.100.1
-      - run: cargo test --locked --target ${{ matrix.target }}
-      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - run: rustup toolchain install 1.100.1 --profile minimal --target ${{ matrix.host.target }} && rustup default 1.100.1
+      - run: cargo test --locked --target ${{ matrix.host.target }}
+      - run: cargo build --release --locked --target ${{ matrix.host.target }}
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.platform }}
-          path: couch-handover/target/${{ matrix.target }}/release/couch-handover
+          name: ${{ matrix.skill }}-${{ matrix.host.platform }}
+          path: ${{ matrix.skill }}/target/${{ matrix.host.target }}/release/${{ matrix.skill }}
           if-no-files-found: error
 
   publish:
@@ -62,8 +63,10 @@ jobs:
             fi
             npm publish "$1" --access public
           }
-          for platform in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
-            dir=$(node npm/platform-package.mjs "$platform" "binaries/$platform/couch-handover" "$RUNNER_TEMP/packages")
-            publish "$dir"
+          for skill in couch-handover couch-toss; do
+            for platform in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
+              dir=$(node npm/platform-package.mjs "$skill" "$platform" "binaries/$skill-$platform/$skill" "$RUNNER_TEMP/packages")
+              publish "$dir"
+            done
           done
           publish "$PWD"

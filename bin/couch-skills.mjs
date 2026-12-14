@@ -6,7 +6,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SKILLS = ['couch-review', 'couch-report', 'couch-prose', 'couch-handover'];
+const RUST_SKILLS = ['couch-handover', 'couch-toss'];
+const SKILLS = ['couch-review', 'couch-report', 'couch-prose', ...RUST_SKILLS];
 const COPIED = ['package.json', 'LICENSE', 'couch-comments', ...SKILLS];
 const USAGE = `usage: couch-skills install [${SKILLS.join('|')} ...]`;
 
@@ -38,12 +39,12 @@ function isOurTarget() {
   return existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).name === 'couch-skills';
 }
 
-function handoverBinary() {
-  const name = `couch-handover-${process.platform}-${process.arch}`;
+function skillBinary(skill) {
+  const name = `${skill}-${process.platform}-${process.arch}`;
   try {
-    return createRequire(import.meta.url).resolve(`${name}/bin/couch-handover`);
+    return createRequire(import.meta.url).resolve(`${name}/bin/${skill}`);
   } catch {
-    return fail(`the couch-handover binary package ${name} is not installed. Name the other skills to install without it.\n${USAGE}`);
+    return fail(`the ${skill} binary package ${name} is not installed. Name the other skills to install without it.\n${USAGE}`);
   }
 }
 
@@ -59,11 +60,11 @@ function installReport(staging) {
   run([join(report, 'node_modules/playwright-core/cli.js'), 'install', 'chromium-headless-shell']);
 }
 
-function installHandover(staging, binary) {
-  const bin = join(staging, 'couch-handover/bin');
+function installBinary(staging, skill, binary) {
+  const bin = join(staging, skill, 'bin');
   mkdirSync(bin, { recursive: true });
-  copyFileSync(binary, join(bin, 'couch-handover'));
-  chmodSync(join(bin, 'couch-handover'), 0o755);
+  copyFileSync(binary, join(bin, skill));
+  chmodSync(join(bin, skill), 0o755);
 }
 
 function replaceTarget(staging) {
@@ -90,14 +91,14 @@ function install(requested) {
   if (stat(target) && !isOurTarget()) fail(`${target} exists and is not a couch-skills install. Nothing was changed.`);
 
   const active = SKILLS.filter((skill) => chosen.includes(skill) || isOurLink(skill));
-  const binary = active.includes('couch-handover') ? handoverBinary() : null;
+  const binaries = RUST_SKILLS.filter((skill) => active.includes(skill)).map((skill) => [skill, skillBinary(skill)]);
 
   mkdirSync(skillsDir, { recursive: true });
   const staging = mkdtempSync(join(claude, `.${basename(target)}-`));
   try {
     copyPackage(staging);
     if (active.includes('couch-report')) installReport(staging);
-    if (binary) installHandover(staging, binary);
+    for (const [skill, binary] of binaries) installBinary(staging, skill, binary);
     replaceTarget(staging);
   } catch (error) {
     rmSync(staging, { recursive: true, force: true });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -27,14 +27,31 @@ function install(dir, home, ...skills) {
   return spawnSync(process.execPath, [join(dir, 'bin/couch-skills.mjs'), 'install', ...skills], { encoding: 'utf8', env: { ...process.env, HOME: home } });
 }
 
-test('binary package versions match the crate version', () => {
-  const crate = readFileSync(join(root, 'couch-handover/Cargo.toml'), 'utf8').match(/^version = "(.+)"$/m)[1];
-  for (const [name, version] of Object.entries(manifest.optionalDependencies)) assert.equal(version, crate, name);
+function addBinary(dir, skill, output = skill) {
+  const binary = join(tempDir(), skill);
+  writeFileSync(binary, `#!/bin/sh\necho ${output}\n`);
+  const made = spawnSync(process.execPath, [join(root, 'npm/platform-package.mjs'), skill, platform, binary, join(dir, '..')], { encoding: 'utf8' });
+  assert.equal(made.status, 0, made.stderr);
+}
+
+function binaryOutput(home, skill) {
+  const installed = join(home, '.claude/skills', skill, 'bin', skill);
+  assert.ok(statSync(installed).mode & 0o100);
+  return spawnSync(installed, { encoding: 'utf8' }).stdout;
+}
+
+test('binary package versions match the version of their crate', () => {
+  const expected = {};
+  for (const skill of ['couch-handover', 'couch-toss']) {
+    const crate = readFileSync(join(root, skill, 'Cargo.toml'), 'utf8').match(/^version = "(.+)"$/m)[1];
+    for (const name of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64']) expected[`${skill}-${name}`] = crate;
+  }
+  assert.deepEqual(manifest.optionalDependencies, expected);
 });
 
 test('the tarball holds every skill and the report lockfile, without tests or dependencies', () => {
   const files = packedFiles();
-  for (const path of ['couch-review/SKILL.md', 'couch-report/SKILL.md', 'couch-report/package-lock.json', 'couch-prose/SKILL.md', 'couch-handover/SKILL.md', 'couch-comments/load.mjs', 'LICENSE']) assert.ok(files.includes(path), path);
+  for (const path of ['couch-review/SKILL.md', 'couch-report/SKILL.md', 'couch-report/package-lock.json', 'couch-prose/SKILL.md', 'couch-handover/SKILL.md', 'couch-toss/SKILL.md', 'couch-toss/README.md', 'couch-toss/references/protocol.md', 'couch-comments/load.mjs', 'LICENSE']) assert.ok(files.includes(path), path);
   assert.deepEqual(files.filter((path) => /(^|\/)(node_modules|tests|target|\.DS_Store)(\/|$)/.test(path)), []);
 });
 
@@ -54,17 +71,51 @@ test('install links a working skill and can be repeated', () => {
 test('a later install keeps the skills that are already linked', () => {
   const dir = unpacked();
   const home = tempDir();
-  const binary = join(tempDir(), 'couch-handover');
-  writeFileSync(binary, '#!/bin/sh\necho fake\n');
-  const made = spawnSync(process.execPath, [join(root, 'npm/platform-package.mjs'), platform, binary, join(dir, '..')], { encoding: 'utf8' });
-  assert.equal(made.status, 0, made.stderr);
-  for (const skill of ['couch-handover', 'couch-prose']) {
+  for (const skill of ['couch-handover', 'couch-toss']) addBinary(dir, skill);
+  for (const skill of ['couch-handover', 'couch-toss', 'couch-prose']) {
     const result = install(dir, home, skill);
     assert.equal(result.status, 0, result.stderr);
   }
-  const installed = join(home, '.claude/skills/couch-handover/bin/couch-handover');
-  assert.ok(statSync(installed).mode & 0o100);
-  assert.equal(spawnSync(installed, { encoding: 'utf8' }).stdout, 'fake\n');
+  for (const skill of ['couch-handover', 'couch-toss']) assert.equal(binaryOutput(home, skill), `${skill}\n`);
+});
+
+test('couch-toss installs alone and an update keeps its state and settings', () => {
+  const dir = unpacked();
+  const home = tempDir();
+  const state = join(home, '.claude/couch-toss/terms.json');
+  const settings = join(home, '.claude/settings.json');
+  mkdirSync(join(home, '.claude/couch-toss'), { recursive: true });
+  writeFileSync(state, 'accepted');
+  writeFileSync(settings, '{}');
+  for (const output of ['old', 'new']) {
+    addBinary(dir, 'couch-toss', output);
+    const result = install(dir, home, 'couch-toss');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(binaryOutput(home, 'couch-toss'), `${output}\n`);
+  }
+  assert.ok(existsSync(join(home, '.claude/skills/couch-toss/SKILL.md')));
+  assert.ok(!existsSync(join(home, '.claude/skills/couch-handover')));
+  assert.deepEqual(readdirSync(join(home, '.claude/couch-toss')), ['terms.json']);
+  assert.equal(readFileSync(state, 'utf8'), 'accepted');
+  assert.equal(readFileSync(settings, 'utf8'), '{}');
+});
+
+test('install without names links every skill', () => {
+  const dir = unpacked();
+  const home = tempDir();
+  for (const skill of ['couch-handover', 'couch-toss']) addBinary(dir, skill);
+  const npm = join(tempDir(), 'npm.mjs');
+  writeFileSync(npm, `import { mkdirSync, writeFileSync } from 'node:fs';
+const dir = process.argv[3] + '/node_modules/playwright-core';
+mkdirSync(dir, { recursive: true });
+writeFileSync(dir + '/cli.js', '');
+`);
+  const result = spawnSync(process.execPath, [join(dir, 'bin/couch-skills.mjs'), 'install'], { encoding: 'utf8', env: { ...process.env, HOME: home, npm_execpath: npm } });
+  assert.equal(result.status, 0, result.stderr);
+  const skills = ['couch-handover', 'couch-prose', 'couch-report', 'couch-review', 'couch-toss'];
+  assert.deepEqual(readdirSync(join(home, '.claude/skills')).sort(), skills);
+  for (const skill of skills) assert.ok(existsSync(join(home, '.claude/skills', skill, 'SKILL.md')), skill);
+  for (const skill of ['couch-handover', 'couch-toss']) assert.equal(binaryOutput(home, skill), `${skill}\n`);
 });
 
 test('install changes nothing when a skill of the same name exists', () => {
@@ -84,8 +135,13 @@ test('install changes nothing when a skill of the same name exists', () => {
 test('install reports a missing binary package and an unknown skill', () => {
   const dir = unpacked();
   const home = tempDir();
-  const missing = install(dir, home, 'couch-handover');
-  assert.equal(missing.status, 1);
-  assert.match(missing.stderr, new RegExp(`couch-handover-${platform}`));
+  for (const skill of ['couch-handover', 'couch-toss']) {
+    const missing = install(dir, home, skill);
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, new RegExp(`${skill}-${platform}`));
+  }
+  assert.ok(!existsSync(join(home, '.claude/skills')));
+  addBinary(dir, 'couch-handover');
+  for (const skill of ['couch-handover', 'couch-prose']) assert.equal(install(dir, home, skill).status, 0);
   assert.equal(install(dir, home, 'couch-unknown').status, 1);
 });

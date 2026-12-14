@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/couch-skills)](https://www.npmjs.com/package/couch-skills)
 
-Claude Code에서 쓰는 개인 스킬 모음입니다. 폰으로 하는 코드 리뷰, 보고서 작성, 한국어 문장 검사, 대화 내보내기를 다룹니다.
+Claude Code에서 쓰는 개인 스킬 모음입니다. 폰으로 하는 코드 리뷰, 보고서 작성, 한국어 문장 검사, 대화 내보내기, ChatGPT 리뷰 반복을 다룹니다.
 
 | 스킬 | 하는 일 | 필요한 것 |
 | --- | --- | --- |
@@ -10,6 +10,7 @@ Claude Code에서 쓰는 개인 스킬 모음입니다. 폰으로 하는 코드 
 | [couch-report](couch-report/SKILL.md) | `report.json`에 적은 내용을 검사한 뒤 HTML이나 Markdown 보고서로 내보냅니다. 수치와 조건이 바뀌었는지, 화면이 제대로 그려지는지도 검사합니다. | Node.js 24 이상, npm, 렌더 검사용 Chromium |
 | [couch-prose](couch-prose/SKILL.md) | 메일, 메신저, 공지, PR 설명에 쓸 한국어 글을 쓰고, 어색한 표현이 남았는지 검사합니다. | Node.js |
 | [couch-handover](couch-handover/README.md) | Claude Code, Codex, Antigravity의 로컬 대화 기록을 파일 하나로, 또는 토큰 수에 맞춰 여러 파일로 나누어 내보냅니다. 다른 LLM 세션에 첨부해 대화를 이어 갈 수 있습니다. | macOS 또는 Linux |
+| [couch-toss](couch-toss/README.md) | 변경을 ChatGPT 프로젝트에 보내 리뷰받고, 지적 검증·수정·테스트·재리뷰를 끝날 때까지 반복합니다. **[OpenAI 약관 위험](#couch-toss를-쓰기-전에)이 있습니다.** | macOS 또는 Linux, Git, Claude in Chrome, `Extra High`를 쓸 수 있는 ChatGPT 요금제 |
 
 [couch-comments](couch-comments/README.md)는 couch-review와 couch-report 페이지가 함께 쓰는 댓글 모듈입니다. 스킬로 등록하지 않습니다.
 
@@ -31,7 +32,7 @@ npx couch-skills@latest install couch-review couch-prose
 
 업데이트할 때도 같은 명령을 실행합니다. `~/.claude/couch-skills`는 새 버전으로 통째로 교체되므로 이 폴더 안의 파일을 직접 고치지 마세요.
 
-`couch-handover binary package ... is not installed` 오류가 나오면 npx가 바이너리를 받지 못한 설치를 캐시에 남긴 상태일 수 있습니다. 새 캐시 폴더로 다시 설치합니다.
+`couch-handover binary package ... is not installed`나 `couch-toss binary package ... is not installed` 오류가 나오면 npx가 바이너리를 받지 못한 설치를 캐시에 남긴 상태일 수 있습니다. 새 캐시 폴더로 다시 설치합니다.
 
 ```bash
 npx --cache "$(mktemp -d)" couch-skills@latest install
@@ -50,9 +51,17 @@ node ~/.claude/couch-skills/couch-report/scripts/cli.mjs uninstall --settings ~/
 그다음 링크와 폴더를 지웁니다. 설치하지 않은 스킬은 목록에서 뺍니다.
 
 ```bash
-rm ~/.claude/skills/couch-{review,report,prose,handover}
+rm ~/.claude/skills/couch-{review,report,prose,handover,toss}
 rm -r ~/.claude/couch-skills
 ```
+
+couch-toss의 약관 동의 기록은 `~/.claude/couch-toss`에, 리뷰 기록은 각 저장소의 `.git/couch-toss`에 남습니다. 필요 없으면 따로 지웁니다.
+
+### couch-toss를 쓰기 전에
+
+couch-toss는 브라우저에서 ChatGPT를 조작하고 답을 자동으로 복사합니다. OpenAI 이용약관은 출력의 자동 추출을 금지하므로 ChatGPT 계정이 제한되거나 해지될 수 있고, 그 위험은 사용하는 사람이 집니다. 설치만으로는 아무것도 전송하지 않으며 Claude 설정도 바꾸지 않습니다. 첫 전송 전에 컴퓨터마다 이 위험을 받아들일지 묻습니다.
+
+Claude in Chrome 확장과, `GPT-6`의 `Extra High`를 고를 수 있는 ChatGPT 요금제가 필요합니다. 설정과 한도는 [couch-toss 문서](couch-toss/README.md)에 있습니다.
 
 ## 저장소에서 설치
 
@@ -67,11 +76,12 @@ ln -s "$PWD/couch-review" ~/.claude/skills/couch-review
 ln -s "$PWD/couch-report" ~/.claude/skills/couch-report
 ln -s "$PWD/couch-prose" ~/.claude/skills/couch-prose
 ln -s "$PWD/couch-handover" ~/.claude/skills/couch-handover
+ln -s "$PWD/couch-toss" ~/.claude/skills/couch-toss
 ```
 
 스킬 폴더만 따로 복사하면 동작하지 않을 수 있습니다. couch-review는 `couch-comments`를, couch-report는 `couch-comments`와 `couch-prose`를 상대 경로로 읽습니다.
 
-couch-review와 couch-prose는 링크만 연결하면 됩니다. 나머지 두 스킬은 저장소 루트에서 아래 명령을 더 실행합니다.
+couch-review와 couch-prose는 링크만 연결하면 됩니다. 나머지 스킬은 저장소 루트에서 아래 명령을 더 실행합니다.
 
 ### couch-report
 
@@ -91,6 +101,14 @@ Rust가 필요합니다.
 cargo install --locked --path couch-handover
 ```
 
+### couch-toss
+
+Rust가 필요합니다.
+
+```bash
+cargo install --locked --path couch-toss
+```
+
 ## 사용법
 
 Claude Code에서 스킬 이름을 부르거나 할 일을 말합니다.
@@ -104,6 +122,7 @@ Claude Code에서 스킬 이름을 부르거나 할 일을 말합니다.
 | 공지 쓰기 | `/couch-prose 금요일 서버 점검 공지 써 줘` |
 | 현재 대화의 최근 20턴 내보내기 | `/couch-handover 최근 20턴` |
 | 현재 대화를 5만 토큰 이하 파일로 나누어 내보내기 | `/couch-handover 5만 토큰씩 나눠 줘` |
+| 변경을 ChatGPT에 리뷰받고 지적 고치기 | `/couch-toss chatgpt` |
 
 couch-prose와 couch-handover는 터미널에서도 실행할 수 있습니다. npm으로 설치했을 때의 경로입니다.
 
@@ -116,6 +135,7 @@ node ~/.claude/skills/couch-prose/check.mjs notice.md
 
 - couch-review는 커밋 전 코드를 claude.ai에 올립니다. 게시 전에 비밀값 후보를 찾아 주지만 모두 찾는다고 보장하지 않습니다.
 - couch-handover가 만든 파일에는 대화 원문이 들어 있습니다. API 키와 토큰 같은 정해진 형태만 가리므로 남에게 주기 전에 내용을 확인해야 합니다.
+- couch-toss는 리뷰 범위의 변경과 리뷰어가 요청한 파일을 ChatGPT 프로젝트로 보냅니다. 비밀값을 찾으면 멈추지만, 짧거나 특이하게 적힌 값은 놓칠 수 있습니다.
 
 ## 개발
 
@@ -126,6 +146,7 @@ npm test
 node --test couch-prose/tests/*.test.mjs
 npm --prefix couch-report test
 cargo test --locked --manifest-path couch-handover/Cargo.toml
+cargo test --locked --manifest-path couch-toss/Cargo.toml
 ```
 
 `couch-prose/rules.json`을 고쳤으면 `node couch-report/scripts/rules-doc.mjs`로 규칙 문서를 다시 만든 뒤 couch-prose와 couch-report 테스트를 실행합니다. `couch-comments`를 고쳤으면 couch-report 테스트를 실행합니다. 이 테스트가 couch-review 페이지의 댓글도 함께 검사합니다.
@@ -134,7 +155,7 @@ cargo test --locked --manifest-path couch-handover/Cargo.toml
 
 `v`로 시작하는 태그를 push하면 [release.yml](.github/workflows/release.yml)이 바이너리를 빌드하고 npm에 배포합니다. 태그는 `package.json`의 `version`과 같아야 합니다. 이미 배포된 버전은 건너뜁니다.
 
-토큰 없이 npm Trusted Publishing으로 인증합니다. 패키지 5개(`couch-skills`, `couch-handover-darwin-arm64`, `couch-handover-darwin-x64`, `couch-handover-linux-arm64`, `couch-handover-linux-x64`)의 npm 설정에 각각 아래 값을 등록합니다. 등록한 뒤 2일 안에 첫 배포에 성공하지 않으면 설정이 만료됩니다.
+토큰 없이 npm Trusted Publishing으로 인증합니다. 패키지 9개(`couch-skills`와 `couch-handover-<플랫폼>`, `couch-toss-<플랫폼>` 각 4개)의 npm 설정에 각각 아래 값을 등록합니다. 등록한 뒤 2일 안에 첫 배포에 성공하지 않으면 설정이 만료됩니다.
 
 | 항목 | 값 |
 | --- | --- |
@@ -144,9 +165,9 @@ cargo test --locked --manifest-path couch-handover/Cargo.toml
 | Environment name | `npm` |
 | Allowed actions | `npm publish`도 선택 |
 
-지원 플랫폼을 추가할 때처럼 npm에 아직 없는 패키지는 첫 버전을 직접 올려야 합니다. Actions에서 release 워크플로를 수동 실행하면 배포 없이 바이너리만 빌드합니다. 이 바이너리를 내려받아 `npm/platform-package.mjs`로 패키지 폴더를 만들고 `npm publish`로 올립니다.
+플랫폼은 `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`입니다. couch-toss를 처음 배포하거나 플랫폼을 추가할 때처럼 npm에 아직 없는 패키지는 첫 버전을 직접 올려야 합니다. Actions에서 release 워크플로를 수동 실행하면 배포 없이 바이너리만 빌드합니다. 이 바이너리를 내려받아 `npm/platform-package.mjs`로 패키지 폴더를 만들고 `npm publish`로 올립니다.
 
-couch-handover 코드를 고쳤으면 `couch-handover/Cargo.toml`의 버전과 `package.json`의 `optionalDependencies` 버전을 함께 올립니다. 올리지 않으면 이미 배포된 바이너리를 그대로 씁니다.
+couch-handover나 couch-toss 코드를 고쳤으면 그 스킬의 `Cargo.toml` 버전과 `package.json`에서 그 스킬의 `optionalDependencies` 버전을 함께 올립니다. couch-toss 바이너리에는 couch-handover 코드도 들어가므로 couch-handover를 고쳤으면 couch-toss 버전도 올립니다. 올리지 않으면 이미 배포된 바이너리를 그대로 씁니다.
 
 ## 라이선스
 
