@@ -1,6 +1,6 @@
 [package]
 name = "couch-handover"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Exports a local LLM session transcript to one deterministic TOON document"
 publish = false

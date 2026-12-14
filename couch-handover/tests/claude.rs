@@ -277,6 +277,20 @@ fn unknown_types_fail_together_unless_allowed() {
 }
 
 #[test]
+fn an_unclassified_queued_notice_is_host_injected() {
+    let rows = [
+        r#"{"type":"user","uuid":"u1","parentUuid":null,"sessionId":"demo","timestamp":"2026-01-05T09:00:01.000Z","version":"2.1.300","cwd":"/work/demo","isSidechain":false,"origin":{"kind":"human"},"message":{"role":"user","content":"Hello"}}"#,
+        r#"{"type":"attachment","uuid":"u2","parentUuid":"u1","sessionId":"demo","timestamp":"2026-01-05T09:00:02.000Z","version":"2.1.300","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"queued_command","prompt":"[Browser disconnected]","commandMode":"prompt","origin":{"kind":"unclassified"},"isMeta":true}}"#,
+    ];
+    let (_directory, source) = temporary_source(format!("{}\n", rows.join("\n")).as_bytes());
+    let output = run(&source, &[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let document = document(&output);
+    assert_eq!(column(&document, "content"), ["Hello"]);
+    assert_eq!(excluded(&document, "host_injected"), 1);
+}
+
+#[test]
 fn an_incomplete_last_line_is_dropped_only_on_request() {
     let mut bytes = fs::read(fixture("compacted")).unwrap();
     let complete = document(&run(&fixture("compacted"), &[]));

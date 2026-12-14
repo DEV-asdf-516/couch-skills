@@ -157,6 +157,7 @@ With its ancestor in the document, a transcript that begins with a compaction ha
 | origin | `task-notification` | excluded: `task_notification` |
 | origin | `peer` | excluded: `peer_message` |
 | origin | `coordinator` | excluded: `peer_message` |
+| origin | `unclassified` | excluded: `host_injected` |
 | turn_origin | `human` | mapped: user `message` that starts a turn |
 | turn_origin | `sdk` | mapped: user `message` that starts a turn |
 | turn_origin | `task_notification` | excluded: `task_notification` |

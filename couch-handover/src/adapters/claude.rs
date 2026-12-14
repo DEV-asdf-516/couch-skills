@@ -122,6 +122,7 @@ const KNOWN_TYPES: &[(&str, &str, Rule)] = &[
     ("origin", "task-notification", TASK),
     ("origin", "peer", PEER),
     ("origin", "coordinator", PEER),
+    ("origin", "unclassified", HOST),
     ("turn_origin", "human", MAPPED),
     ("turn_origin", "sdk", MAPPED),
     ("turn_origin", "task_notification", TASK),
