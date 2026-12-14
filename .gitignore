@@ -8,3 +8,4 @@ handover.toon
 handover.json
 handover.txt
 handover/
+__pycache__/

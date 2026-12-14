@@ -12,7 +12,7 @@
   "engines": {
     "node": ">=24"
   },
-  "os": ["darwin", "linux"],
+  "os": ["darwin", "linux", "win32"],
   "bin": {
     "couch-skills": "bin/couch-skills.mjs"
   },
@@ -31,7 +31,8 @@
     "couch-toss/README.md",
     "couch-toss/references/",
     "!**/tests",
-    "!**/.DS_Store"
+    "!**/.DS_Store",
+    "!**/__pycache__"
   ],
   "scripts": {
     "test": "node --test tests/*.test.mjs"

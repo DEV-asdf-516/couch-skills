@@ -11,13 +11,13 @@ Claude Code에서 쓰는 개인 스킬 모음입니다. 폰으로 하는 코드 
 | [couch-prose](couch-prose/SKILL.md) | 메일, 메신저, 공지, PR 설명에 쓸 한국어 글을 쓰고, 어색한 표현이 남았는지 검사합니다. | Node.js |
 | [couch-handover](couch-handover/README.md) | Claude Code, Codex, Antigravity의 로컬 대화 기록을 파일 하나로, 또는 토큰 수에 맞춰 여러 파일로 나누어 내보냅니다. 다른 LLM 세션에 첨부해 대화를 이어 갈 수 있습니다. | macOS 또는 Linux |
 | [couch-toss](couch-toss/README.md) | 변경을 ChatGPT 프로젝트에 보내 리뷰받고, 지적 검증·수정·테스트·재리뷰를 끝날 때까지 반복합니다. **[OpenAI 약관 위험](#couch-toss를-쓰기-전에)이 있습니다.** | macOS 또는 Linux, Git, Claude in Chrome, `Extra High`를 쓸 수 있는 ChatGPT 요금제 |
-| [couch-proxy](couch-proxy/README.md) | advisor 호출 수를 요청마다 제한하는 로컬 프록시를 명령 하나로 설치하고 운영합니다. Remote Control은 그대로 쓸 수 있습니다. | macOS, Python 3.8 이상, mitmproxy(없으면 Homebrew로 설치) |
+| [couch-proxy](couch-proxy/README.md) | advisor 호출 수를 요청마다 제한하는 로컬 프록시를 명령 하나로 설치하고 운영합니다. Remote Control은 그대로 쓸 수 있습니다. | macOS, Linux(systemd) 또는 Windows, Python 3.8 이상, mitmproxy(없으면 자동 설치) |
 
 [couch-comments](couch-comments/README.md)는 couch-review와 couch-report 페이지가 함께 쓰는 댓글 모듈입니다. 스킬로 등록하지 않습니다.
 
 ## 설치
 
-macOS 또는 Linux와 Node.js 24 이상이 필요합니다.
+macOS 또는 Linux와 Node.js 24 이상이 필요합니다. Windows에서는 couch-proxy, couch-review, couch-report, couch-prose만 설치합니다.
 
 ```bash
 npx couch-skills@latest install
@@ -29,10 +29,10 @@ npx couch-skills@latest install
 npx couch-skills@latest install couch-review couch-prose
 ```
 
-couch-proxy는 설치한 뒤 설정 명령을 한 번 더 실행해야 동작합니다. 새 맥에서는 아래 한 줄로 설치와 설정이 끝납니다. 이 명령은 `~/.claude/settings.json`을 고치고 로그인할 때 시작되는 서비스 두 개를 등록합니다.
+couch-proxy는 아래 명령 하나로 설치와 설정이 끝납니다. Windows에서도 같은 명령을 씁니다. 이 명령은 `~/.claude/settings.json`을 고치고 로그인할 때 시작되는 서비스를 등록합니다.
 
 ```bash
-npx couch-skills@latest install couch-proxy && ~/.claude/skills/couch-proxy/couch-proxy setup
+npx couch-skills@latest proxy setup
 ```
 
 스킬은 `~/.claude/couch-skills`에 복사되고 `~/.claude/skills`에 링크로 연결됩니다. couch-report를 설치할 때는 렌더 검사용 Chromium(약 100MB)도 내려받습니다. 같은 이름의 스킬이 이미 있으면 아무것도 바꾸지 않고 멈춥니다.
@@ -58,7 +58,7 @@ node ~/.claude/couch-skills/couch-report/scripts/cli.mjs uninstall --settings ~/
 couch-proxy를 설정했다면 settings.json 연결과 서비스를 먼저 지웁니다.
 
 ```bash
-~/.claude/skills/couch-proxy/couch-proxy uninstall
+npx couch-skills@latest proxy uninstall
 ```
 
 그다음 링크와 폴더를 지웁니다. 설치하지 않은 스킬은 목록에서 뺍니다.
@@ -95,7 +95,7 @@ ln -s "$PWD/couch-proxy" ~/.claude/skills/couch-proxy
 
 스킬 폴더만 따로 복사하면 동작하지 않을 수 있습니다. couch-review는 `couch-comments`를, couch-report는 `couch-comments`와 `couch-prose`를 상대 경로로 읽습니다.
 
-couch-review와 couch-prose는 링크만 연결하면 됩니다. couch-proxy는 링크를 연결한 뒤 `couch-proxy/couch-proxy setup`을 실행합니다. 나머지 스킬은 저장소 루트에서 아래 명령을 더 실행합니다.
+couch-review와 couch-prose는 링크만 연결하면 됩니다. couch-proxy는 링크를 연결한 뒤 `node couch-proxy/cli.mjs setup`을 실행합니다. 나머지 스킬은 저장소 루트에서 아래 명령을 더 실행합니다.
 
 ### couch-report
 
@@ -151,7 +151,7 @@ node ~/.claude/skills/couch-prose/check.mjs notice.md
 - couch-review는 커밋 전 코드를 claude.ai에 올립니다. 게시 전에 비밀값 후보를 찾아 주지만 모두 찾는다고 보장하지 않습니다.
 - couch-handover가 만든 파일에는 대화 원문이 들어 있습니다. API 키와 토큰 같은 정해진 형태만 가리므로 남에게 주기 전에 내용을 확인해야 합니다.
 - couch-toss는 리뷰 범위의 변경과 리뷰어가 요청한 파일을 ChatGPT 프로젝트로 보냅니다. 비밀값을 찾으면 멈추지만, 짧거나 특이하게 적힌 값은 놓칠 수 있습니다.
-- couch-proxy는 api.anthropic.com으로 가는 요청을 로컬에서 복호화해 중계합니다. 이 맥에서 만든 CA 키가 `~/.claude/advisor-proxy/mitm`에 있으니 이 폴더를 남에게 넘기지 않습니다. 로그에는 요청 내용 없이 횟수, 상태 코드, 시간, 토큰 수만 남습니다.
+- couch-proxy는 api.anthropic.com으로 가는 요청을 로컬에서 복호화해 중계합니다. 이 컴퓨터에서 만든 CA 키가 `~/.claude/advisor-proxy/mitm`에 있으니 이 폴더를 남에게 넘기지 않습니다. 로그에는 요청 내용 없이 횟수, 상태 코드, 시간, 토큰 수만 남습니다.
 
 ## 개발
 

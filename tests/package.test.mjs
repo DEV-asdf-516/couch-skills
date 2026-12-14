@@ -51,8 +51,8 @@ test('binary package versions match the version of their crate', () => {
 
 test('the tarball holds every skill and the report lockfile, without tests or dependencies', () => {
   const files = packedFiles();
-  for (const path of ['couch-review/SKILL.md', 'couch-report/SKILL.md', 'couch-report/package-lock.json', 'couch-prose/SKILL.md', 'couch-proxy/SKILL.md', 'couch-proxy/proxy/advisor_proxy.py', 'couch-proxy/proxy/mitm_addon.py', 'couch-handover/SKILL.md', 'couch-toss/SKILL.md', 'couch-toss/README.md', 'couch-toss/references/protocol.md', 'couch-comments/load.mjs', 'LICENSE']) assert.ok(files.includes(path), path);
-  assert.deepEqual(files.filter((path) => /(^|\/)(node_modules|tests|target|\.DS_Store)(\/|$)/.test(path)), []);
+  for (const path of ['couch-review/SKILL.md', 'couch-report/SKILL.md', 'couch-report/package-lock.json', 'couch-prose/SKILL.md', 'couch-proxy/SKILL.md', 'couch-proxy/cli.mjs', 'couch-proxy/couch-proxy.cmd', 'couch-proxy/proxy/advisor_proxy.py', 'couch-proxy/proxy/mitm_addon.py', 'couch-proxy/proxy/supervise.py', 'couch-handover/SKILL.md', 'couch-toss/SKILL.md', 'couch-toss/README.md', 'couch-toss/references/protocol.md', 'couch-comments/load.mjs', 'LICENSE']) assert.ok(files.includes(path), path);
+  assert.deepEqual(files.filter((path) => /(^|\/)(node_modules|tests|target|\.DS_Store|__pycache__)(\/|$)/.test(path)), []);
 });
 
 test('install links a working skill and can be repeated', () => {
@@ -82,6 +82,24 @@ test('couch-proxy installs as an executable CLI and leaves settings alone until 
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /couch-proxy setup/);
   assert.equal(readFileSync(settings, 'utf8'), '{}');
+});
+
+test('couch-skills proxy forwards to the installed CLI, and disable removes only its own route', () => {
+  const dir = unpacked();
+  const home = tempDir();
+  assert.equal(install(dir, home, 'couch-proxy').status, 0);
+  const settings = join(home, '.claude/settings.json');
+  const proxy = (...args) => spawnSync(process.execPath, [join(dir, 'bin/couch-skills.mjs'), 'proxy', ...args], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+  const route = { HTTPS_PROXY: 'http://127.0.0.1:8789', NO_PROXY: 'localhost', NODE_EXTRA_CA_CERTS: '/ca.pem' };
+  writeFileSync(settings, JSON.stringify({ model: 'opus', env: { FOO: '1', ...route } }));
+  assert.equal(proxy('disable').status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(settings, 'utf8')), { model: 'opus', env: { FOO: '1' } });
+  const other = JSON.stringify({ env: { ...route, HTTPS_PROXY: 'http://corp:3128' } });
+  writeFileSync(settings, other);
+  const kept = proxy('disable');
+  assert.equal(kept.status, 0);
+  assert.match(kept.stdout, /left unchanged/);
+  assert.equal(readFileSync(settings, 'utf8'), other);
 });
 
 test('a later install keeps the skills that are already linked', () => {

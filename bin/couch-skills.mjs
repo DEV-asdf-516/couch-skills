@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const RUST_SKILLS = ['couch-handover', 'couch-toss'];
 const SKILLS = ['couch-review', 'couch-report', 'couch-prose', 'couch-proxy', ...RUST_SKILLS];
 const COPIED = ['package.json', 'LICENSE', 'couch-comments', ...SKILLS];
-const USAGE = `usage: couch-skills install [${SKILLS.join('|')} ...]`;
+const USAGE = `usage: couch-skills install [${SKILLS.join('|')} ...]\n       couch-skills proxy setup [--max-uses N] [--advisor-model NAME]  (installs couch-proxy, then sets it up)\n       couch-skills proxy <status|health|stats|restart|logs|enable|disable|stop|uninstall>`;
 
 const source = fileURLToPath(new URL('..', import.meta.url));
 const claude = join(homedir(), '.claude');
@@ -29,9 +29,12 @@ function run(args) {
 
 const stat = (path) => lstatSync(path, { throwIfNoEntry: false });
 
+// Windows links are junctions, whose target reads back absolute, maybe with a \\?\ prefix or a trailing separator.
+const samePath = (a, b) => (process.platform === 'win32' ? [a, b].map((p) => resolve(p.replace(/^\\\\\?\\/, '')).toLowerCase()).reduce((x, y) => x === y) : a === b);
+
 function isOurLink(skill) {
   const link = join(skillsDir, skill);
-  return Boolean(stat(link)?.isSymbolicLink()) && resolve(skillsDir, readlinkSync(link)) === join(target, skill);
+  return Boolean(stat(link)?.isSymbolicLink()) && samePath(resolve(skillsDir, readlinkSync(link)), join(target, skill));
 }
 
 function isOurTarget() {
@@ -49,13 +52,14 @@ function skillBinary(skill) {
 }
 
 function copyPackage(staging) {
-  const isShipped = (path) => !relative(source, path).split('/').some((part) => ['node_modules', 'target', 'tests', '.DS_Store'].includes(part));
+  const isShipped = (path) => !relative(source, path).split(/[\\/]/).some((part) => ['node_modules', 'target', 'tests', '.DS_Store', '__pycache__'].includes(part));
   for (const name of COPIED) cpSync(join(source, name), join(staging, name), { recursive: true, filter: isShipped });
 }
 
 function installReport(staging) {
   const report = join(staging, 'couch-report');
-  const npm = process.env.npm_execpath ?? join(dirname(process.execPath), '../lib/node_modules/npm/bin/npm-cli.js');
+  const bundled = process.platform === 'win32' ? 'node_modules/npm/bin/npm-cli.js' : '../lib/node_modules/npm/bin/npm-cli.js';
+  const npm = process.env.npm_execpath ?? join(dirname(process.execPath), bundled);
   run([npm, '--prefix', report, 'ci', '--no-audit', '--no-fund']);
   run([join(report, 'node_modules/playwright-core/cli.js'), 'install', 'chromium-headless-shell']);
 }
@@ -85,7 +89,8 @@ function install(requested) {
   if (unknown.length) fail(`unknown skill: ${unknown.join(', ')}\n${USAGE}`);
   if (Number(process.versions.node.split('.')[0]) < 24) fail(`Node.js 24 or later is required (found ${process.versions.node})`);
 
-  const chosen = requested.length ? requested : SKILLS;
+  // couch-handover and couch-toss ship no Windows binary.
+  const chosen = requested.length ? requested : SKILLS.filter((skill) => process.platform !== 'win32' || !RUST_SKILLS.includes(skill));
   const conflicts = chosen.filter((skill) => stat(join(skillsDir, skill)) && !isOurLink(skill));
   if (conflicts.length) fail(`these already exist and were not created by this installer:\n${conflicts.map((skill) => `  ${join(skillsDir, skill)}`).join('\n')}\nMove or remove them, then run the command again. Nothing was changed.`);
   if (stat(target) && !isOurTarget()) fail(`${target} exists and is not a couch-skills install. Nothing was changed.`);
@@ -106,14 +111,22 @@ function install(requested) {
   }
 
   for (const skill of active) {
-    if (!isOurLink(skill)) symlinkSync(join(target, skill), join(skillsDir, skill));
+    if (!isOurLink(skill)) symlinkSync(join(target, skill), join(skillsDir, skill), 'junction');
     console.log(`installed ${join(skillsDir, skill)}`);
   }
 }
 
+function proxy(args) {
+  if (args[0] === 'setup') install(['couch-proxy']);
+  const cli = join(skillsDir, 'couch-proxy', 'cli.mjs');
+  if (!existsSync(cli)) fail('couch-proxy is not installed. Run: npx couch-skills@latest proxy setup');
+  process.exit(spawnSync(process.execPath, [cli, ...args], { stdio: 'inherit' }).status ?? 1);
+}
+
 const [command, ...args] = process.argv.slice(2);
-if (command !== 'install') {
+if (command === 'install') install(args);
+else if (command === 'proxy') proxy(args);
+else {
   console.log(USAGE);
   process.exit(['--help', '-h', undefined].includes(command) ? 0 : 1);
 }
-install(args);

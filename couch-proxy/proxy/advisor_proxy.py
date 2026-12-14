@@ -181,7 +181,8 @@ def log(record):
     with LOG_LOCK:
         rotate_if_needed()
         fd = os.open(LOG_PATH, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        os.fchmod(fd, 0o600)
+        if hasattr(os, "fchmod"):  # Windows has no fchmod before Python 3.13.
+            os.fchmod(fd, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(json.dumps(record) + "\n")
 
@@ -190,7 +191,8 @@ class ClientGone(Exception):
     pass
 
 
-CLIENT_GONE_ERRORS = (BrokenPipeError, ConnectionResetError, socket.timeout)
+# Windows reports a client hang-up as ConnectionAbortedError, so match every ConnectionError.
+CLIENT_GONE_ERRORS = (ConnectionError, socket.timeout)
 
 
 class Proxy(BaseHTTPRequestHandler):
@@ -332,10 +334,12 @@ class Proxy(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # On Windows SO_REUSEADDR lets a second proxy bind the same listening port.
+    allow_reuse_address = sys.platform != "win32"
 
     def handle_error(self, request, client_address):
         exc = sys.exc_info()[1]
-        if isinstance(exc, (BrokenPipeError, ConnectionResetError)):
+        if isinstance(exc, ConnectionError):
             return
         super().handle_error(request, client_address)
 
