@@ -44,3 +44,24 @@ test('a changed repository file is still planned as a file change', (t) => {
   writeFileSync(join(repo, 'note.txt'), 'second\n');
   assert.match(sync('plan'), /^changed 1: note\.txt/);
 });
+
+test('a long changed list is cut at 20 names while db_query covers every path', (t) => {
+  const { repo, sync } = setup(t);
+  const names = Array.from({ length: 25 }, (_, i) => `file-${String(i).padStart(2, '0')}.txt`);
+  for (const name of names) writeFileSync(join(repo, name), 'first\n');
+  sync('build');
+  for (const name of names) writeFileSync(join(repo, name), 'second\n');
+  const lines = sync('plan').trimEnd().split('\n');
+  assert.equal(lines[0], `changed 25: ${names.slice(0, 20).join(', ')} (+5 more)`);
+  const queried = lines
+    .filter((line) => line.startsWith('db_query comments where: '))
+    .flatMap((line) => JSON.parse(line.slice('db_query comments where: '.length))[0].value);
+  assert.deepEqual(queried.sort(), names);
+});
+
+test('a repository without couch-review state is told to build, not to remap', (t) => {
+  const { sync } = setup(t);
+  const output = sync('plan');
+  assert.match(output, /^no last-build\.json: first build, run build/);
+  assert.doesNotMatch(output, /db_list|then remap/);
+});

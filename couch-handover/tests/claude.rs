@@ -291,6 +291,29 @@ fn an_unclassified_queued_notice_is_host_injected() {
 }
 
 #[test]
+fn records_of_claude_code_2_1_346_are_mapped() {
+    let rows = [
+        r#"{"type":"agent-setting","agentSetting":"reviewer","sessionId":"demo"}"#,
+        r#"{"type":"user","uuid":"u1","parentUuid":null,"sessionId":"demo","timestamp":"2026-01-05T09:00:01.000Z","version":"2.1.346","cwd":"/work/demo","isSidechain":false,"origin":{"kind":"human"},"message":{"role":"user","content":"Hello"}}"#,
+        r#"{"type":"attachment","uuid":"u2","parentUuid":"u1","sessionId":"demo","timestamp":"2026-01-05T09:00:02.000Z","version":"2.1.346","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"queued_command","prompt":"Typed while busy","commandMode":"prompt","hostsOwnTurn":true,"rowSource":"local"}}"#,
+        r#"{"type":"system","subtype":"subagent_file_changes","uuid":"u3","parentUuid":"u2","sessionId":"demo","timestamp":"2026-01-05T09:00:03.000Z","version":"2.1.346","cwd":"/work/demo","isSidechain":false,"isMeta":true,"bashEditDiff":{"files":[]}}"#,
+        r#"{"type":"user","uuid":"u4","parentUuid":"u3","sessionId":"demo","timestamp":"2026-01-05T09:00:04.000Z","version":"2.1.346","cwd":"/work/demo","isSidechain":false,"isMeta":true,"origin":{"kind":"auto-continuation"},"turnOrigin":"auto_continuation","message":{"role":"user","content":"Continue"}}"#,
+    ];
+    let (_directory, source) = temporary_source(format!("{}\n", rows.join("\n")).as_bytes());
+    let output = run(&source, &[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let document = document(&output);
+    assert_eq!(column(&document, "content"), ["Hello", "Typed while busy"]);
+    assert_eq!(excluded(&document, "telemetry"), 2);
+    assert_eq!(excluded(&document, "host_injected"), 1);
+    assert!(
+        warning_codes(&document).is_empty(),
+        "{:?}",
+        warning_codes(&document)
+    );
+}
+
+#[test]
 fn an_incomplete_last_line_is_dropped_only_on_request() {
     let mut bytes = fs::read(fixture("compacted")).unwrap();
     let complete = document(&run(&fixture("compacted"), &[]));

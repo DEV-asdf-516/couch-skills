@@ -146,6 +146,8 @@ node ~/.claude/skills/couch-prose/check.mjs notice.md
 ~/.claude/skills/couch-handover/bin/couch-handover list
 ```
 
+`couch-prose`는 걸린 줄에 걸린 표현만 적고, 규칙 설명은 그 아래에 규칙마다 한 번 적습니다. `couch-handover list`는 최근 20개 세션만 보여 주고 나머지 개수를 마지막 줄에 적습니다. 전부 보려면 `--all`, 개수를 정하려면 `--limit <N>`을 붙입니다.
+
 ## 공유하기 전에
 
 - couch-review는 커밋 전 코드를 claude.ai에 올립니다. 게시 전에 비밀값 후보를 찾아 주지만 모두 찾는다고 보장하지 않습니다.
@@ -167,6 +169,18 @@ cargo test --locked --manifest-path couch-toss/Cargo.toml
 
 `couch-prose/rules.json`을 고쳤으면 `node couch-report/scripts/rules-doc.mjs`로 규칙 문서를 다시 만든 뒤 couch-prose와 couch-report 테스트를 실행합니다. `couch-comments`를 고쳤으면 couch-report 테스트를 실행합니다. 이 테스트가 couch-review 페이지의 댓글도 함께 검사합니다.
 
+### 토큰 감사
+
+토큰 사용 감사 결과는 [docs/token-audit.md](docs/token-audit.md)에, 변경 전후 비교는 [docs/token-benchmark.md](docs/token-benchmark.md)에, 완료 기준별 판정은 [docs/token-acceptance.md](docs/token-acceptance.md)에 있습니다. 세 계측 도구는 네트워크와 LLM을 호출하지 않습니다.
+
+```bash
+node tools/token-audit/scan-logs.mjs --since 2026-12-01
+node tools/token-audit/scan-toss.mjs
+node tools/token-audit/bench.mjs --base <변경 전 트리> --head . --repeat 3
+```
+
+`scan-logs.mjs`는 `~/.claude/projects`의 로컬 세션 로그를 스킬별로 집계하고 숫자만 출력합니다. `scan-toss.mjs`는 couch-toss 브라우저 자식을 설정과 첫 요청의 캐시 상태로 나누고, VERIFY_FINDINGS 턴의 원장 읽기와 요청 수를 셉니다. `bench.mjs`는 합성 입력으로 두 트리의 CLI 입출력 크기, 호출 수, 결과 동등성, 실행 시간을 비교합니다. couch-handover와 couch-toss까지 비교하는 전체 명령은 [docs/token-benchmark.md](docs/token-benchmark.md)에 있습니다.
+
 ### 배포
 
 `v`로 시작하는 태그를 push하면 [release.yml](.github/workflows/release.yml)이 바이너리를 빌드하고 npm에 배포합니다. 태그는 `package.json`의 `version`과 같아야 합니다. 이미 배포된 버전은 건너뜁니다.
@@ -181,7 +195,18 @@ cargo test --locked --manifest-path couch-toss/Cargo.toml
 | Environment name | `npm` |
 | Allowed actions | `npm publish`도 선택 |
 
+웹 화면 대신 `npm trust`로 한 번에 등록할 수도 있습니다. npm에 로그인한 터미널에서 실행합니다. 패키지가 npm에 있어야 등록됩니다.
+
+```bash
+for s in couch-handover couch-toss; do for p in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
+  npm trust github "$s-$p" --file release.yml --repo DEV-asdf-516/couch-skills --env npm --allow-publish --allow-stage-publish -y
+done; done
+npm trust list couch-toss-darwin-arm64
+```
+
 플랫폼은 `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`입니다. couch-toss를 처음 배포하거나 플랫폼을 추가할 때처럼 npm에 아직 없는 패키지는 첫 버전을 직접 올려야 합니다. Actions에서 release 워크플로를 수동 실행하면 배포 없이 바이너리만 빌드합니다. 이 바이너리를 내려받아 `npm/platform-package.mjs`로 패키지 폴더를 만들고 `npm publish`로 올립니다.
+
+publish 작업이 실패하면 Actions에서 실패한 작업만 다시 실행합니다. 방금 올라간 버전은 1~3분 뒤에야 `npm view`에 잡힙니다. 그 전에 다시 실행하면 건너뛰기 검사가 그 버전을 못 보고 다시 올리려다 403으로 멈춥니다. `npm view <패키지>@<버전> version`으로 올라간 버전이 모두 보이는지 확인한 뒤 다시 실행합니다.
 
 couch-handover나 couch-toss 코드를 고쳤으면 그 스킬의 `Cargo.toml` 버전과 `package.json`에서 그 스킬의 `optionalDependencies` 버전을 함께 올립니다. couch-toss 바이너리에는 couch-handover 코드도 들어가므로 couch-handover를 고쳤으면 couch-toss 버전도 올립니다. 올리지 않으면 이미 배포된 바이너리를 그대로 씁니다.
 

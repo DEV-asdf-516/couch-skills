@@ -83,6 +83,8 @@ fn run(options: &Options, redactor: &Redactor) -> Result<(), Error> {
     Ok(())
 }
 
+const DEFAULT_LIST_LIMIT: u64 = 20;
+
 fn list(options: &ListOptions, redactor: &Redactor) -> Result<(), Error> {
     options.check()?;
     let (mut sessions, warnings) = resolver::list_sessions(options)?;
@@ -91,10 +93,23 @@ fn list(options: &ListOptions, redactor: &Redactor) -> Result<(), Error> {
         session.session_id = redactor.text(&session.session_id);
         session.cwd = session.cwd.as_deref().map(|cwd| redactor.text(cwd));
     }
-    let text: String = match options.format {
+    let limit = match options.format {
+        ListFormat::Text if !options.all => Some(options.limit.unwrap_or(DEFAULT_LIST_LIMIT)),
+        _ => options.limit,
+    };
+    let hidden = limit.map_or(0, |limit| {
+        sessions
+            .len()
+            .saturating_sub(usize::try_from(limit).unwrap_or(usize::MAX))
+    });
+    sessions.truncate(sessions.len() - hidden);
+    let mut text: String = match options.format {
         ListFormat::Text => sessions.iter().map(line).collect(),
         ListFormat::Json => format!("{:#}\n", serde_json::json!(sessions)),
     };
+    if options.format == ListFormat::Text && options.limit.is_none() && hidden > 0 {
+        text.push_str(&format!("... {hidden} more (--limit <N> or --all)\n"));
+    }
     output::write_stdout(text.as_bytes())
 }
 

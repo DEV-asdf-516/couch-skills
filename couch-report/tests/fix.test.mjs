@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -71,4 +72,24 @@ test('strings of a node under a preserve directive stay byte-identical', async (
   const after = read(path);
   assert.deepEqual(after.actions[0], before.actions[0]);
   assert.equal(after.actions[1].do, '{e:ent-step} 단계 구간별 소요 시간 측정');
+});
+
+test('fix prints its applied and reverted edits before the lint summary and exits like lint', () => {
+  const path = workspace(fixture(), (r) => {
+    r.findings[0].conditions = ['재시도 실행 제외. 야간 실행 기준'];
+    r.actions[0].status = '대상 3·1 구간 미적용';
+    r.actions[1].do = '{e:ent-step}  단계 구간별 소요 시간 측정';
+  });
+  const cli = (...args) => spawnSync(process.execPath, [join(root, 'scripts/cli.mjs'), ...args, path], { encoding: 'utf8' });
+  const fix = cli('fix');
+  const lines = fix.stdout.trimEnd().split('\n');
+  assert.equal(lines.at(-2), 'fix: applied 1 edit(s): /actions/1/do reverted 2');
+  assert.equal(lines.at(-1), 'fix: FAIL errors=4 directives=0');
+  const lint = cli('lint');
+  assert.equal(fix.status, 1);
+  assert.equal(lint.status, fix.status);
+  assert.deepEqual(lines.slice(0, -2), lint.stdout.trimEnd().split('\n').slice(0, -1));
+  const json = JSON.parse(cli('fix', '--json').stdout);
+  assert.deepEqual(Object.keys(json), ['command', 'status', 'diagnostics', 'states']);
+  assert.equal(json.diagnostics.length, 4);
 });

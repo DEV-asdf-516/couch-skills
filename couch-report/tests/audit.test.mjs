@@ -76,8 +76,9 @@ test('audit leaves files untouched, runs no script and lists out-of-scope parts'
   audit(dir, 'good.md');
   assert.deepEqual(['scripted.html', 'good.md'].map((name) => readFileSync(join(dir, name))), before);
   assert.equal(existsSync(join(dir, 'audit-marker.txt')), false);
-  assert.match(html.stdout, /^DESIGN-010 scripted\.html:4:1 external stylesheet https:\/\/cdn\.example\.test\/theme\.css/m);
-  assert.match(html.stdout, /^DESIGN-010 scripted\.html:5:1 script/m);
+  assert.match(html.stdout, /^file \S*scripted\.html$/m);
+  assert.match(html.stdout, /^DESIGN-010 4:1 external stylesheet https:\/\/cdn\.example\.test\/theme\.css/m);
+  assert.match(html.stdout, /^DESIGN-010 5:1 script/m);
   assert.doesNotMatch(html.stdout, /: ok/);
   assert.equal(html.code, 2);
 });

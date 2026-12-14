@@ -6,7 +6,7 @@ This file lists the recorded formats that were observed, and how every known typ
 
 | Format | State |
 | --- | --- |
-| Claude Code JSONL, `version` 2.1.227 to 2.1.340 | verified with local transcripts |
+| Claude Code JSONL, `version` 2.1.227 to 2.1.346 | verified with local transcripts |
 | Codex rollouts `.jsonl` and `.jsonl.zst`, `cli_version` 0.139.0 to 0.174.0-alpha.17, of the CLI and App Server clients | verified with local rollouts |
 | Claude Code or Codex in another version | unverified; exported with a warning when every type is known |
 | Codex rollouts that hold messages only as legacy events | not supported; `UNSUPPORTED_FORMAT` |
@@ -19,7 +19,7 @@ The committed fixtures are synthetic. They follow the observed shapes and hold n
 
 ## Claude Code
 
-Observed format: JSONL transcripts with `version` 2.1.227 to 2.1.340. A source is `verified` only when it records at least one version and every recorded version is inside this range. Otherwise it is `unverified` and the export warns with `UNVERIFIED_VERSION`.
+Observed format: JSONL transcripts with `version` 2.1.227 to 2.1.346. A source is `verified` only when it records at least one version and every recorded version is inside this range. Otherwise it is `unverified` and the export warns with `UNVERIFIED_VERSION`.
 
 ### Active path
 
@@ -95,6 +95,7 @@ With its ancestor in the document, a transcript that begins with a compaction ha
 | record | `tools-used` | excluded: `telemetry` |
 | record | `custom-title` | excluded: `telemetry` |
 | record | `agent-name` | excluded: `telemetry` |
+| record | `agent-setting` | excluded: `telemetry` |
 | record | `artifact-autoreact-ledger` | excluded: `telemetry` |
 | record | `artifact-comment-monitor` | excluded: `telemetry` |
 | record | `cost-state` | excluded: `telemetry` |
@@ -112,7 +113,8 @@ With its ancestor in the document, a transcript that begins with a compaction ha
 | system | `informational` | excluded: `telemetry` |
 | system | `model_refusal_no_fallback` | excluded: `telemetry` |
 | system | `turn_duration` | excluded: `telemetry` |
-| attachment | `queued_command` | mapped: by its origin; a human one is a user `message` inside the running turn |
+| system | `subagent_file_changes` | excluded: `telemetry` |
+| attachment | `queued_command` | mapped: by its origin; a human one is a user `message` inside the running turn. Without an origin, one with `commandMode` `prompt` and `hostsOwnTurn` true is mapped as a human one |
 | attachment | `deferred_tools_record` | excluded: `attachment` |
 | attachment | `output_style` | excluded: `attachment` |
 | attachment | `environment` | excluded: `attachment` |
@@ -158,6 +160,7 @@ With its ancestor in the document, a transcript that begins with a compaction ha
 | origin | `peer` | excluded: `peer_message` |
 | origin | `coordinator` | excluded: `peer_message` |
 | origin | `unclassified` | excluded: `host_injected` |
+| origin | `auto-continuation` | excluded: `host_injected` |
 | turn_origin | `human` | mapped: user `message` that starts a turn |
 | turn_origin | `sdk` | mapped: user `message` that starts a turn |
 | turn_origin | `task_notification` | excluded: `task_notification` |
@@ -165,6 +168,7 @@ With its ancestor in the document, a transcript that begins with a compaction ha
 | turn_origin | `host_synthetic` | excluded: `host_injected` |
 | turn_origin | `system` | excluded: `host_injected` |
 | turn_origin | `scheduled` | excluded: `host_injected` |
+| turn_origin | `auto_continuation` | excluded: `host_injected` |
 | user_block | `text` | mapped: text |
 | user_block | `image` | mapped: omitted body |
 | user_block | `document` | mapped: omitted body, `title` as file name |

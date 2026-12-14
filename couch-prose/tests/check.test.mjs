@@ -42,6 +42,23 @@ test('a repeated sentence is reported once with the first line', () => {
   assert.match(result.stdout, /-:3 1번째 줄/);
 });
 
+test('hit lines carry the match and each hit rule purpose follows once', () => {
+  const rules = new Map(proseRules().map((rule) => [rule.id, rule.purpose]));
+  const text = ['요약하면 배포가 늦어집니다.', '요약하면 일정이 바뀝니다.', '요약하면 범위가 줄었습니다.', '적용 방식은 추가 검토 필요.', '금요일에 배포가 끝납니다.', '금요일에 배포가 끝납니다.'].join('\n');
+  const result = run(text);
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.stdout.trimEnd().split('\n'), [
+    'PROSE-008 -:1 "요약하면"',
+    'PROSE-008 -:2 "요약하면"',
+    'PROSE-008 -:3 "요약하면"',
+    'PROSE-004 -:4 "검토 필요"',
+    'PROSE-008 -:6 5번째 줄과 같은 문장',
+    `  PROSE-008 ${rules.get('PROSE-008')}`,
+    `  PROSE-004 ${rules.get('PROSE-004')}`,
+    'check: FOUND 5',
+  ]);
+});
+
 test('--rules lists the active rules and bad usage exits 2', () => {
   const list = (...flags) => spawnSync(process.execPath, [script, '--rules', ...flags], { encoding: 'utf8' });
   assert.equal(ids(list()).length, 6);

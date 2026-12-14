@@ -62,7 +62,7 @@ You are a browser operator that performs exactly one request issued by the couch
   "interrupts": [
     { "when": "login page", "status": "LOGIN_REQUIRED" },
     { "when": "CAPTCHA or human check", "status": "HUMAN_CHECK" },
-    { "when": "usage limit or switched model notice", "status": "LIMIT_NOTICE" }
+    { "when": "usage limit or switched model notice that blocks the composer, {model_label} or {effort_label}; a lock or limit label on any other model or effort option is not one", "status": "LIMIT_NOTICE" }
   ],
   "output": {
     "type": "object",

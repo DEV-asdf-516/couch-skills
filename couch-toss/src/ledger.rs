@@ -26,6 +26,21 @@ pub struct LedgerFinding {
     pub work_round: Option<u32>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DueFinding {
+    pub id: String,
+    pub severity: Severity,
+    pub path: String,
+    pub line: u32,
+    pub issue: String,
+    pub fix: String,
+    pub reported_round: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_status: Option<WorkStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_round: Option<u32>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ReviewerStatus {
@@ -149,6 +164,20 @@ impl LedgerFinding {
             && self
                 .work_round
                 .is_none_or(|round| round < self.reported_round)
+    }
+
+    pub fn due(&self) -> DueFinding {
+        DueFinding {
+            id: self.id.clone(),
+            severity: self.severity,
+            path: self.path.clone(),
+            line: self.line,
+            issue: self.issue.clone(),
+            fix: self.fix.clone(),
+            reported_round: self.reported_round,
+            work_status: self.work_status,
+            work_round: self.work_round,
+        }
     }
 
     fn new(finding: &Finding, round: u32) -> Self {

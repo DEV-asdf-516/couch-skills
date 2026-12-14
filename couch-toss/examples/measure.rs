@@ -429,6 +429,7 @@ impl Bench {
                 round: ROUNDS,
                 findings: Vec::new(),
                 ledger: PathBuf::new(),
+                due: Vec::new(),
             },
         };
         let path = continuation_path(&self.workflow, &rotation);

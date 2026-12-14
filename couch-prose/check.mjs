@@ -25,7 +25,7 @@ function check(text, rules) {
     const forms = [sentence.text, sentence.text.replace(POLITE_END, '')];
     for (const rule of rules) {
       const match = rule.patterns.flatMap(({ re }) => forms.map((form) => new RegExp(re, 'u').exec(form))).find(Boolean);
-      if (match) found.push({ line: sentence.line, id: rule.id, message: `"${match[0].trim()}" ${rule.purpose}` });
+      if (match) found.push({ line: sentence.line, id: rule.id, message: `"${match[0].trim()}"`, purpose: rule.purpose });
     }
     if (sentence.text.length < MIN_REPEAT || /^[￼\s]+$/u.test(sentence.text)) continue;
     if (seen.has(sentence.text)) found.push({ line: sentence.line, id: 'PROSE-008', message: `${seen.get(sentence.text)}번째 줄과 같은 문장` });
@@ -50,6 +50,8 @@ function run(argv) {
   const [file] = files;
   const found = check(readFileSync(file === '-' ? 0 : file, 'utf8'), rules);
   for (const { line, id, message } of found) console.log(`${id} ${file}:${line} ${message}`);
+  const purposes = new Map(found.filter((hit) => hit.purpose).map((hit) => [hit.id, hit.purpose]));
+  for (const [id, purpose] of purposes) console.log(`  ${id} ${purpose}`);
   console.log(found.length ? `check: FOUND ${found.length}` : 'check: ok');
   return found.length ? 1 : 0;
 }

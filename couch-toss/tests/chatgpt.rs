@@ -151,6 +151,27 @@ fn the_session_gets_the_contract_of_the_agent_file() {
     assert_eq!(value("--agent"), "couch-toss-browser");
     assert_eq!(value("--output-format"), "stream-json");
     assert!(first.contains(&"--verbose".to_owned()));
+    for name in [
+        "--session-id",
+        "--agents",
+        "--json-schema",
+        "--add-dir",
+        "--allowedTools",
+        "--strict-mcp-config",
+    ] {
+        assert!(first.contains(&name.to_owned()), "{name}");
+    }
+    let settings: Value = serde_json::from_str(value("--settings")).unwrap();
+    assert_eq!(
+        settings,
+        json!({"outputStyle": "default", "disableAllHooks": true})
+    );
+    let unused = ["--setting-sources", "--bare", "--safe-mode"];
+    assert!(
+        !first
+            .iter()
+            .any(|argument| unused.contains(&argument.as_str()))
+    );
     let directory = path.join("round");
     let uploads = Path::new(value("--add-dir"));
     assert!(

@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { renderCheck } from '../scripts/lib/render-check.mjs';
 import { renderHtml } from '../scripts/lib/render-html.mjs';
-import { loadRules } from '../scripts/lib/rules.mjs';
+import { renderDiagnostics } from '../scripts/lib/pipeline.mjs';
+import { formatResult, loadRules, makeResult } from '../scripts/lib/rules.mjs';
 import { freeze } from '../scripts/lib/workspace.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -70,4 +71,22 @@ test('without the browser the render check is INCOMPLETE and export exits 2', as
   assert.ok(result.diagnostics.some((d) => d.ruleId === 'INPUT' && /render check incomplete/.test(d.message)));
   assert.deepEqual(readdirSync(join(workspace, 'out')), []);
   assert.equal(existsSync(join(workspace, '.couch-report/record.json')), false);
+});
+
+test('a failure repeated across viewports prints one text line while the JSON keeps every item', () => {
+  const items = [320, 390, 1440].map((viewport) => ({ ruleId: 'RENDER-001', viewport, theme: 'light', message: 'horizontal overflow 12px' }));
+  items.push({ ruleId: 'INPUT', message: 'render check incomplete: timeout' });
+  const result = makeResult('export', renderDiagnostics({ items }, '/ws/out/r.html'), { states: { renderCheck: 'FAIL' } });
+  assert.deepEqual(formatResult(result).split('\n'), [
+    'file /ws/out/r.html',
+    'INPUT 0:0 render check incomplete: timeout [render]',
+    'RENDER-001 0:0 1440px light, 320px light, 390px light: horizontal overflow 12px [render]',
+    'export: FAIL errors=4 directives=0',
+  ]);
+  const json = JSON.parse(formatResult(result, { json: true }));
+  assert.deepEqual(Object.keys(json), ['command', 'status', 'diagnostics', 'states']);
+  assert.deepEqual(
+    json.diagnostics.map((d) => `${d.ruleId} ${d.message}`),
+    ['INPUT render check incomplete: timeout', 'RENDER-001 1440px light: horizontal overflow 12px', 'RENDER-001 320px light: horizontal overflow 12px', 'RENDER-001 390px light: horizontal overflow 12px'],
+  );
 });

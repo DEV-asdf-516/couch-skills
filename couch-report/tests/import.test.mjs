@@ -21,8 +21,9 @@ test('init --from writes metric stubs with raw text and locators plus positioned
     env: { ...process.env, COUCH_REPORT_HOME: mkdtempSync(join(tmpdir(), 'couch-report-home-')) },
   });
   assert.equal(run.status, 2);
-  assert.match(run.stdout, /^INPUT \S+good\.md:7:1 summary item/m);
-  assert.match(run.stdout, /^INPUT \S+good\.md:11:1 recommendation item/m);
+  assert.match(run.stdout, /^file \S+good\.md$/m);
+  assert.match(run.stdout, /^INPUT 7:1 summary item/m);
+  assert.match(run.stdout, /^INPUT 11:1 recommendation item/m);
   const report = JSON.parse(readFileSync(join(dir, 'ws', 'report.json'), 'utf8'));
   assert.equal(report.document.name, '정산 배치 처리 성능 분석');
   assert.deepEqual(report.document.meta, [{ label: '기간', value: '2026-09 ~ 2026-10' }, { label: '대상', value: '가상 정산 배치' }]);

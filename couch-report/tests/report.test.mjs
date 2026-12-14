@@ -73,7 +73,7 @@ test('an unknown attribute fails the schema with exit 2 at its line', () => {
   writeFileSync(path, text);
   const run = spawnSync(process.execPath, [join(root, 'scripts/cli.mjs'), 'lint', path], { encoding: 'utf8' });
   assert.equal(run.status, 2);
-  assert.match(run.stdout, new RegExp(`^INPUT \\S+:${line}:\\d+ schema: unknown attribute "badge" \\[badge\\]$`, 'm'));
+  assert.match(run.stdout, new RegExp(`^INPUT ${line}:\\d+ schema: unknown attribute "badge" \\[badge\\]$`, 'm'));
 });
 
 test('an unknown top-level node and a bad token are input errors', async () => {

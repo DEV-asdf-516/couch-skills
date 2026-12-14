@@ -25,6 +25,7 @@ const PROJECT: &str = "https://chatgpt.com/g/g-p-1/project";
 enum Step {
     Reply([Option<&'static str>; 3]),
     Outcome(EffectOutcome, Option<&'static str>),
+    Blocked(&'static str),
     Running,
     Crash,
 }
@@ -73,6 +74,10 @@ impl Provider for Scripted {
                 reply: None,
                 problem: code.map(problem),
                 running_process: None,
+            },
+            Step::Blocked(before_send) => Delivery {
+                labels: labels([Some(before_send), None, None]),
+                ..Delivery::failed(EffectOutcome::NotDone, problem("BLOCKED_TRANSPORT"))
             },
             Step::Reply(texts) => {
                 let path = message
@@ -345,6 +350,16 @@ fn a_review_with_a_wrong_label_is_discarded() {
         code(fixture.init("req-init", &[before])),
         "MODEL_NOT_VERIFIED"
     );
+}
+
+#[test]
+fn a_send_that_did_not_go_out_leaves_no_label_for_the_next_send() {
+    let fixture = Fixture::ready();
+    let blocked = fixture.review("req-review-1", "text", &[Step::Blocked("Extra High")]);
+    assert_eq!(code(blocked), "BLOCKED_TRANSPORT");
+    fixture.review("req-review-1", "text", &[VERIFIED]).unwrap();
+    let modes: Vec<_> = fixture.calls().into_iter().map(|call| call.1).collect();
+    assert_eq!(modes, [Mode::Send, Mode::Send]);
 }
 
 #[test]

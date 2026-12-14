@@ -31,7 +31,7 @@ hooks:
 | action | 할 일 |
 | --- | --- |
 | `DEFINE_SCOPE` | `couch-toss scope --run <run>` 으로 바뀐 경로를 본다. 나온 경로를 묻지 않고 모두 `paths` 에 넣은 JSON 을 `couch-toss scope --confirm --run <run>` 의 stdin 으로 넘긴다. 목표, 기준, 검사는 직접 정한다. 나온 경로가 없거나 필요한 검사를 알 수 없을 때만 사용자에게 묻는다. |
-| `VERIFY_FINDINGS` | `ledger` 파일에서 `findings` 에 있는 지적을 읽고 [지적 판단](#지적-판단)대로 처리한다. |
+| `VERIFY_FINDINGS` | `due` 에 담긴 지적을 [지적 판단](#지적-판단)대로 처리한다. `due` 에 없는 이력이 필요할 때만 `ledger` 파일을 연다. `work_status` 가 있는 지적은 다시 지적된 것이고, 이전 답의 근거는 `ledger` 에 있다. |
 | `RUN_CHECKS` | `checks` 마다 `couch-toss check <이름> --run <run>` 을 실행한다. 리뷰 대상 변경 때문에 실패하면 고치고 다시 실행한다. |
 
 범위 JSON 은 `{"goal": "...", "criteria": ["..."], "paths": ["파일이나 폴더"], "checks": [{"name": "test", "command": ["프로그램", "인자"]}]}` 이다. `checks` 에는 저장소가 이 변경에 요구하는 검사를 넣는다.

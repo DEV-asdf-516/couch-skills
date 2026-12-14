@@ -335,3 +335,36 @@ fn a_session_that_cannot_be_exported_and_damaged_files_are_refused() {
     );
     assert_eq!(error.unwrap_err().code, "BLOCKED_HANDOVER");
 }
+
+#[test]
+fn the_prompt_of_a_successor_keeps_the_due_rows_of_the_action() {
+    let row = json!({"id": "R01", "severity": "P2", "path": "code.txt", "line": 1, "issue": "a defect", "fix": "the smallest fix", "reported_round": 1});
+    let action: Action = serde_json::from_value(json!({
+        "action": "VERIFY_FINDINGS", "run": "run-1", "round": 1, "findings": ["R01"],
+        "ledger": "findings.toon", "due": [row]
+    }))
+    .unwrap();
+    let attached = PathBuf::from("continuation.toon");
+    for continuation in [None, Some(attached.as_path())] {
+        let text = prompt(Some(&action), continuation).unwrap();
+        let line = text
+            .lines()
+            .find(|line| line.starts_with("Action: "))
+            .unwrap();
+        let shown: Value = serde_json::from_str(&line["Action: ".len()..]).unwrap();
+        assert_eq!(shown["due"], json!([row]));
+        assert!(text.contains("Judge the findings in due"));
+    }
+}
+
+#[test]
+fn a_turn_header_without_due_rows_still_reads_as_an_action() {
+    let action: Action = serde_json::from_value(json!({
+        "action": "VERIFY_FINDINGS", "run": "run-1", "round": 1, "findings": ["R01"], "ledger": "findings.toon"
+    }))
+    .unwrap();
+    let Action::VerifyFindings { due, .. } = action else {
+        panic!("{action:?}");
+    };
+    assert!(due.is_empty());
+}

@@ -53,9 +53,10 @@ test('three violations print one line each plus a summary', () => {
   const path = frozen(report);
   const run = cli(['lint', path]);
   assert.equal(run.code, 1);
-  assert.equal(run.lines.length, 4);
-  for (const line of run.lines.slice(0, 3)) assert.match(line, /^STRUCT-013 \S+:\d+:\d+ dangling reference m-missing-\d \[evidenceRefs\]$/);
-  assert.equal(run.lines[3], 'lint: FAIL errors=3 directives=0');
+  assert.deepEqual(run.lines.slice(0, 1), [`file ${path}`]);
+  assert.equal(run.lines.length, 5);
+  for (const line of run.lines.slice(1, 4)) assert.match(line, /^STRUCT-013 \d+:\d+ dangling reference m-missing-\d \[evidenceRefs\]$/);
+  assert.equal(run.lines[4], 'lint: FAIL errors=3 directives=0');
   assert.equal(checkJson(path, 3).result.status, 'fail');
 });
 
@@ -75,17 +76,21 @@ test('more than 80 violations are cut at 80 lines with a remainder count', () =>
   const path = frozen(report);
   const run = cli(['lint', path]);
   assert.equal(run.code, 1);
-  assert.equal(run.lines.length, 82);
-  assert.ok(run.lines.slice(0, 80).every((line) => line.startsWith('PROSE-011 ')));
-  assert.equal(run.lines[80], '... 5 more');
-  assert.equal(run.lines[81], 'lint: FAIL errors=85 directives=0');
+  assert.equal(run.lines.length, 83);
+  assert.equal(run.lines.filter((line) => line.startsWith('file ')).length, 1);
+  assert.equal(run.lines[0], `file ${path}`);
+  assert.ok(run.lines.slice(1, 81).every((line) => /^PROSE-011 \d+:\d+ /.test(line)));
+  assert.ok(run.lines.every((line, i) => i === 0 || !line.includes(path)));
+  assert.equal(run.lines[81], '... 5 more');
+  assert.equal(run.lines[82], 'lint: FAIL errors=85 directives=0');
   checkJson(path, 85);
 });
 
 test('unknown command and bad usage exit 2', () => {
   const unknown = cli(['nonsense']);
   assert.equal(unknown.code, 2);
-  assert.match(unknown.lines[0], /^INPUT -:0:0 unknown command/);
+  assert.equal(unknown.lines[0], 'file -');
+  assert.match(unknown.lines[1], /^INPUT 0:0 unknown command/);
   assert.equal(cli(['lint']).code, 2);
   assert.equal(cli(['lint', 'a.json', '--force']).code, 2);
 });

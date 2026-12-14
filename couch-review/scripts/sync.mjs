@@ -53,7 +53,9 @@ function currentHashes() {
 function plan() {
   const last = readJson('last-build.json', null);
   if (last === null) {
-    console.log('no last-build.json: query all comments (db_list comments), then remap');
+    console.log(existsSync(join(state, 'latest-snap.txt'))
+      ? 'no last-build.json: query all comments (db_list comments), then remap'
+      : 'no last-build.json: first build, run build (no remap)');
     return;
   }
   const now = currentHashes();
@@ -68,7 +70,8 @@ function plan() {
     console.log('nothing to do: no file changed since last build');
     return;
   }
-  console.log(`changed ${changed.length}: ${changed.join(', ')}`);
+  const more = changed.length > 20 ? ` (+${changed.length - 20} more)` : '';
+  console.log(`changed ${changed.length}: ${changed.slice(0, 20).join(', ')}${more}`);
   const commented = new Set(readJson('comment-paths.json', []));
   const query = changed.filter((path) => path in last.files || commented.has(path));
   if (query.length === 0) {

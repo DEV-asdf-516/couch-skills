@@ -477,14 +477,13 @@ impl Channel<'_> {
         mode: Mode,
     ) -> Result<(), Error> {
         let labels = std::mem::take(&mut record.labels);
-        let performed = match mode {
+        record.labels = match mode {
             Mode::Send => delivery.labels.clone(),
-            Mode::Collect => Labels {
+            Mode::Collect => labels.or(Labels {
                 after_reply: delivery.labels.after_reply.clone(),
                 ..Labels::default()
-            },
+            }),
         };
-        record.labels = labels.or(performed);
         record.running_process = delivery.running_process;
         self.write_record(record)
     }

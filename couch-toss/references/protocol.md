@@ -46,7 +46,7 @@ Only the reviewer closes a finding. `APPROVE` is valid only when no finding is o
 | `action` | Fields |
 | --- | --- |
 | `DEFINE_SCOPE` | `run` |
-| `VERIFY_FINDINGS` | `run`, `round`, `findings` (IDs), `ledger` (path) |
+| `VERIFY_FINDINGS` | `run`, `round`, `findings` (IDs), `ledger` (path), `due` (the ledger rows of `findings` in the same order: `id`, `severity`, `path`, `line`, `issue`, `fix`, `reported_round`, and `work_status` and `work_round` only after an earlier answer; the evidence stays in the ledger.) |
 | `RUN_CHECKS` | `run`, `checks` (names) |
 
 ## Waiting

@@ -247,6 +247,44 @@ fn list_orders_by_record_time_then_provider_host_and_id() {
 }
 
 #[test]
+fn text_list_shows_twenty_sessions_unless_asked_for_more() {
+    let roots = Roots::empty();
+    for index in 0..30 {
+        let id = format!("c-{index:02}");
+        let row = json!({"type": "user", "uuid": format!("{id}-u0"), "parentUuid": null, "sessionId": id,
+            "timestamp": format!("2026-05-01T10:{index:02}:00.000Z"), "version": "2.1.300", "cwd": "/work/demo",
+            "isSidechain": false, "message": {"role": "user", "content": "hello"}, "origin": {"kind": "human"}});
+        roots.add(
+            &format!("claude/projects/-work-demo/{id}.jsonl"),
+            format!("{row}\n").as_bytes(),
+        );
+    }
+    let newest: Vec<String> = (0..30).rev().map(|index| format!("c-{index:02}")).collect();
+
+    let text = roots.list(&[]);
+    assert_eq!(text.len(), 21);
+    assert_eq!(ids(&text[..20]), newest[..20]);
+    assert_eq!(text[20], "... 10 more (--limit <N> or --all)");
+    assert_eq!(ids(&roots.list(&["--all"])), newest);
+    assert_eq!(ids(&roots.list(&["--limit", "5"])), newest[..5]);
+
+    let json_ids = |arguments: &[&str]| -> Vec<String> {
+        let output = roots.run(&[&["list", "--format", "json"], arguments].concat());
+        assert!(output.status.success(), "{}", stderr(&output));
+        let listed: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let sessions = listed.as_array().unwrap();
+        sessions
+            .iter()
+            .map(|session| session["session_id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(json_ids(&[]), newest);
+    assert_eq!(json_ids(&["--limit", "5"]), newest[..5]);
+    roots.fails(&["list", "--limit", "5", "--all"], 2, "USAGE");
+    roots.fails(&["list", "--limit", "0"], 2, "USAGE");
+}
+
+#[test]
 fn cwd_matches_the_first_recorded_directory() {
     let roots = Roots::with_fixtures();
     let listed = roots.list(&["--cwd", "/work/./other/../demo/"]);

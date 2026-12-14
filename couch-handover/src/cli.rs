@@ -223,6 +223,16 @@ pub struct ListOptions {
     pub host: Option<StorageRoot>,
     #[arg(long, value_enum, default_value_t, help = "Output format")]
     pub format: ListFormat,
+    #[arg(
+        long,
+        value_name = "N",
+        value_parser = clap::value_parser!(u64).range(1..),
+        conflicts_with = "all",
+        help = "List only the N newest sessions (text default: 20, json default: all)"
+    )]
+    pub limit: Option<u64>,
+    #[arg(long, help = "List every session in text output")]
+    pub all: bool,
 }
 
 impl ListOptions {

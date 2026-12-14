@@ -55,7 +55,12 @@ export async function fixFile(reportPath) {
   for (const edit of unsafe) setAt(fixed, edit.pointer, edit.before);
   if (applied.length > unsafe.length) writeJsonAtomic(reportPath, fixed);
   const result = await lintReport(reportPath);
-  return makeResult('fix', result.diagnostics, { states: result.states, directives: result.directives });
+  const kept = applied.filter((edit) => !unsafe.includes(edit));
+  return {
+    ...makeResult('fix', result.diagnostics, { states: result.states, directives: result.directives }),
+    applied: kept.map((edit) => edit.pointer),
+    reverted: unsafe.map((edit) => edit.pointer),
+  };
 }
 
 export async function auditFile(path) {
@@ -95,7 +100,7 @@ export async function buildReport(reportPath) {
 
 const renderThemes = (report) => (report.document.output.theme === 'dark' || report.document.output.target === 'artifact' ? ['light', 'dark'] : ['light']);
 
-function renderDiagnostics(result, file) {
+export function renderDiagnostics(result, file) {
   return result.items.map((item) =>
     diagnostic(item.ruleId, file, { message: item.ruleId === 'INPUT' ? item.message : `${item.viewport}px ${item.theme}: ${item.message}`, field: 'render' }),
   );

@@ -233,6 +233,11 @@ impl ChatGpt {
             .arg("--add-dir")
             .arg(&staged)
             .args(["--allowedTools", &allowed.join(",")])
+            .arg("--strict-mcp-config")
+            .args([
+                "--settings",
+                r#"{"outputStyle":"default","disableAllHooks":true}"#,
+            ])
             .current_dir(directory)
             .env(clip::REPLIES_VARIABLE, directory);
         Ok((command, output, uploads))

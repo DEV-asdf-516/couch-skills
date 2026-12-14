@@ -323,7 +323,7 @@ A current session must be proven by its id, its file and a working directory. Fo
 
 ## list
 
-`couch-handover list` prints one line per session to stdout and accepts `--provider`, `--cwd`, `--host` and `--format text|json`. Sessions are ordered by the time of their last record with a time, the newest first, then by provider, host and session id. File times and directory order are never used. Subagent sessions are not listed.
+`couch-handover list` prints one line per session to stdout and accepts `--provider`, `--cwd`, `--host`, `--format text|json`, `--limit N` and `--all`. Text output shows the 20 newest sessions; when more exist a last line `... K more (--limit <N> or --all)` follows. `--limit N` (N >= 1) shows the N newest in text and JSON without that line, `--all` shows every session, and the two together are a `USAGE` error. JSON output without `--limit` lists every session. Sessions are ordered by the time of their last record with a time, the newest first, then by provider, host and session id. File times and directory order are never used. Subagent sessions are not listed.
 
 A text line holds these fields, separated by tabs, with `-` for null. The JSON output is a list of objects with these fields in this order.
 

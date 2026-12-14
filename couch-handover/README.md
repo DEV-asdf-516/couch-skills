@@ -32,9 +32,11 @@ cargo install --locked --path couch-handover
 ## 사용법
 
 ```bash
-# 세션 찾기
+# 세션 찾기 (텍스트는 최근 20개까지, 나머지는 "... K more" 줄로 알린다)
 couch-handover list
 couch-handover list --provider codex --cwd /path/to/project
+couch-handover list --limit 50   # 최근 50개
+couch-handover list --all        # 전부
 
 # 세션이나 파일을 지정해 ./handover.toon 으로 내보내기
 couch-handover --session <id>
@@ -88,7 +90,7 @@ API 키, 토큰, 인증 헤더, private key, 비밀번호 값은 `[REDACTED:<규
 
 | 대상 | 상태 |
 | --- | --- |
-| Claude Code 2.1.227 ~ 2.1.340 | 실제 기록으로 형식 확인 |
+| Claude Code 2.1.227 ~ 2.1.346 | 실제 기록으로 형식 확인 |
 | Codex 0.139.0 ~ 0.174.0-alpha.17 | 실제 기록으로 형식 확인 |
 | Antigravity `~/.gemini/antigravity` | VS Code 확장 1.14.0 의 기록으로 형식 확인. App 자체는 미검증 |
 | Antigravity CLI, 독립 실행형 IDE | 미검증. 같은 행 형식으로 엄격하게 읽고 `unverified` 로 표시 |

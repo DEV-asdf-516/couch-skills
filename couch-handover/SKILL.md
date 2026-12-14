@@ -23,7 +23,7 @@ trigger: /couch-handover
    | 토큰이 적은 형식 | `--format auto` |
    | 토큰 예산에 맞춰 여러 파일로 나누기 | `--format auto --split-tokens <N>` |
    | 저장 위치(나눌 때는 폴더), 클립보드 | `--output <경로>`, `--copy` |
-   | 세션 목록 | `couch-handover list` 와 `--provider`, `--cwd`, `--host` |
+   | 세션 목록 | `couch-handover list` 와 `--provider`, `--cwd`, `--host`. 기본 20개, 전부는 `--all`, 개수는 `--limit <N>` |
 
    그 밖의 옵션은 `couch-handover --help` 에 있다.
 2. 명령을 한 번 실행한다. `<이 폴더>/bin/couch-handover` 가 있으면 `couch-handover` 대신 그 경로로 실행한다. 둘 다 없으면 `npx couch-skills@latest install couch-handover` 로 설치하라고 알리고 멈춘다.
@@ -31,7 +31,7 @@ trigger: /couch-handover
 
 ## 실패했을 때
 
-- 세션을 특정하지 못하면(`AMBIGUOUS_SESSION`, `NO_CURRENT_SESSION`, `SESSION_NOT_FOUND` 등) 후보를 보여 주고 사용자가 고르게 한다. 오류에 후보가 없으면 `couch-handover list` 결과를 보여 준다. 사용자가 지정한 세션만 다시 실행한다. `--latest` 로 바꿔 실행하지 않는다.
+- 세션을 특정하지 못하면(`AMBIGUOUS_SESSION`, `NO_CURRENT_SESSION`, `SESSION_NOT_FOUND` 등) 후보를 보여 주고 사용자가 고르게 한다. 오류에 후보가 없으면 `couch-handover list` 결과를 보여 준다. 사용자가 말한 `--provider`, `--cwd`, `--host` 만 붙이고, 사용자가 요청하지 않으면 `--all` 은 붙이지 않는다. 사용자가 지정한 세션만 다시 실행한다. `--latest` 로 바꿔 실행하지 않는다.
 - `OUTPUT_EXISTS` 면 다른 파일 이름을 쓸지 덮어쓸지 묻는다.
 - `OUTPUT_HAS_OTHER_FILES` 나 `OUTPUT_NOT_VERIFIED` 면 다른 폴더 이름을 묻는다. 폴더 안의 파일을 지우거나 옮기지 않는다.
 - 예산을 말하지 않고 나눠 달라고 하면 파일 하나의 최대 토큰 수를 묻는다. `TOKEN_BUDGET_EXCEEDED` 면 오류에 나온 필요 토큰 수를 전하고 예산을 올릴지 묻는다.

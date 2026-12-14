@@ -536,18 +536,48 @@ fn two_findings_are_fixed_and_approved_with_a_delta() {
     fixture.check();
     let (run, action) = fixture.drive(&[find(&["R01", "R02"])]);
     let Some(Action::VerifyFindings {
-        findings, ledger, ..
+        findings,
+        ledger,
+        due,
+        ..
     }) = action
     else {
         panic!("{action:?}");
     };
     assert_eq!(findings, ["R01", "R02"]);
     assert!(fs::read_to_string(ledger).unwrap().contains("R02"));
+    let rows = load_ledger(fixture.workflow(), &run.run_id).unwrap();
+    let rows_due: Vec<_> = rows.findings().iter().map(|row| row.due()).collect();
+    assert_eq!(due, rows_due);
 
     fixture.edit("second\n");
     fixture.resolve(&run, "R01", "FIXED", "code.txt:1");
     let (_, action) = fixture.drive(&[]);
-    assert!(matches!(action, Some(Action::VerifyFindings { findings, .. }) if findings == ["R02"]));
+    let Some(Action::VerifyFindings {
+        findings,
+        ledger,
+        due,
+        ..
+    }) = action.clone()
+    else {
+        panic!("{action:?}");
+    };
+    assert_eq!(findings, ["R02"]);
+    assert!(ledger.exists());
+    let rows = load_ledger(fixture.workflow(), &run.run_id).unwrap();
+    assert_eq!(due, [rows.find("R02").unwrap().due()]);
+    assert_eq!(
+        rows.find("R01").unwrap().work_status,
+        Some(WorkStatus::Fixed)
+    );
+    let shown = serde_json::to_value(&action).unwrap();
+    assert_eq!(shown["due"][0]["id"], "R02");
+    assert_eq!(shown["due"].as_array().unwrap().len(), 1);
+    let row = shown["due"][0].as_object().unwrap();
+    for absent in ["status", "evidence", "work_status", "work_round"] {
+        assert!(!row.contains_key(absent), "{absent}");
+    }
+    assert!(shown["findings"].is_array() && shown["ledger"].is_string());
     fixture.resolve(&run, "R02", "FIXED", "code.txt:1");
     fixture.check();
     let resolved = [

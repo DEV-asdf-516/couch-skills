@@ -15,7 +15,7 @@ use crate::model::{
 use crate::snapshot::{Row, Snapshot, invalid_record};
 
 const OLDEST_VERIFIED: [u32; 3] = [2, 1, 227];
-const NEWEST_VERIFIED: [u32; 3] = [2, 1, 340];
+const NEWEST_VERIFIED: [u32; 3] = [2, 1, 346];
 
 const INTERRUPTIONS: [&str; 2] = [
     "[Request interrupted by user]",
@@ -60,6 +60,7 @@ const KNOWN_TYPES: &[(&str, &str, Rule)] = &[
     ("record", "tools-used", TELEMETRY),
     ("record", "custom-title", TELEMETRY),
     ("record", "agent-name", TELEMETRY),
+    ("record", "agent-setting", TELEMETRY),
     ("record", "artifact-autoreact-ledger", TELEMETRY),
     ("record", "artifact-comment-monitor", TELEMETRY),
     ("record", "cost-state", TELEMETRY),
@@ -77,6 +78,7 @@ const KNOWN_TYPES: &[(&str, &str, Rule)] = &[
     ("system", "informational", TELEMETRY),
     ("system", "model_refusal_no_fallback", TELEMETRY),
     ("system", "turn_duration", TELEMETRY),
+    ("system", "subagent_file_changes", TELEMETRY),
     ("attachment", "queued_command", MAPPED),
     ("attachment", "deferred_tools_record", ATTACHMENT),
     ("attachment", "output_style", ATTACHMENT),
@@ -123,6 +125,7 @@ const KNOWN_TYPES: &[(&str, &str, Rule)] = &[
     ("origin", "peer", PEER),
     ("origin", "coordinator", PEER),
     ("origin", "unclassified", HOST),
+    ("origin", "auto-continuation", HOST),
     ("turn_origin", "human", MAPPED),
     ("turn_origin", "sdk", MAPPED),
     ("turn_origin", "task_notification", TASK),
@@ -130,6 +133,7 @@ const KNOWN_TYPES: &[(&str, &str, Rule)] = &[
     ("turn_origin", "host_synthetic", HOST),
     ("turn_origin", "system", HOST),
     ("turn_origin", "scheduled", HOST),
+    ("turn_origin", "auto_continuation", HOST),
     ("user_block", "text", MAPPED),
     ("user_block", "image", MAPPED),
     ("user_block", "document", MAPPED),
@@ -1055,8 +1059,14 @@ fn queued_origin<'a>(row: &Row, attachment: &'a Map<String, Value>) -> Origin<'a
     match origin {
         Some(origin) => origin_rule("origin", text(origin, "kind"), is_meta),
         None if is_meta => Origin::Excluded("meta"),
+        None if hosts_own_prompt(attachment) => Origin::Input,
         None => Origin::Unknown("origin", Some("missing")),
     }
+}
+
+fn hosts_own_prompt(attachment: &Map<String, Value>) -> bool {
+    text(attachment, "commandMode") == Some("prompt")
+        && attachment.get("hostsOwnTurn") == Some(&Value::Bool(true))
 }
 
 fn origin_rule<'a>(place: &'static str, name: Option<&'a str>, is_meta: bool) -> Origin<'a> {

@@ -14,7 +14,7 @@ use crate::continuation::{continuation_path, verify};
 use crate::entry::{classify, rows_until_call};
 use crate::evidence::{CheckResult, Manifest, Package, Submission, check_file};
 use crate::exchange::{Channel, Outgoing, Reply, exchange, is_session_ready, record_outcome};
-use crate::ledger::{Ledger, LedgerFinding};
+use crate::ledger::{DueFinding, Ledger, LedgerFinding};
 use crate::occupancy::{self, Level, Observation, Source, Validity, observe};
 use crate::outbound::{APPROVALS_FILE, Approvals, sha256};
 use crate::protocol::{
@@ -64,6 +64,8 @@ pub enum Action {
         round: u32,
         findings: Vec<String>,
         ledger: PathBuf,
+        #[serde(default)]
+        due: Vec<DueFinding>,
     },
     RunChecks {
         run: String,
@@ -1087,13 +1089,15 @@ impl Parts<'_> {
         run: &Run,
         findings: impl Iterator<Item = &'a LedgerFinding>,
     ) -> Option<Action> {
-        let findings: Vec<_> = findings.map(|finding| finding.id.clone()).collect();
+        let due: Vec<DueFinding> = findings.map(LedgerFinding::due).collect();
+        let findings: Vec<_> = due.iter().map(|finding| finding.id.clone()).collect();
         let ledger = run_path(&run.run_id, LEDGER_FILE);
         (!findings.is_empty()).then(|| Action::VerifyFindings {
             run: run.run_id.clone(),
             round: run.round,
             findings,
             ledger: self.workflow.directory().join(ledger),
+            due,
         })
     }
 

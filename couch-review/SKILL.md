@@ -10,6 +10,8 @@ trigger: /couch-review
 
 결정적인 일은 `scripts/sync.mjs` 가 한다. Claude 는 스크립트가 출력한 대로 MCP 도구(`db_query`·`db_write`·`publish_files`)만 부른다. 아래에서 `S` = `node <이 폴더>/scripts/sync.mjs <repo> [--scope <이름>]` 이다.
 
+claude-artifacts 도구를 처음 부르기 전에 `ToolSearch` 를 한 번만 불러 `select:` 로 `db_query`·`db_write`·`db_list`·`list_files`·`publish_files` 를 한꺼번에 불러온다.
+
 상태는 `<git-dir>/couch-review/`(범위 페이지는 `scopes/<이름>/`)에 둔다. `url.txt`(페이지 URL), `artifact.json`(`slug`·마지막 게시 `version`), `last-build.json`(지난 빌드 파일 해시), `latest-snap.txt`·`snaps/`(코멘트 줄 번호 기준), `secrets-ack.json`(확인한 비밀값 후보). 삭제 명령은 쓰지 않고, 오래된 `snaps/` 정리가 필요하면 rm 명령을 사용자에게 준다.
 
 ## 올리기 / 다시 올리기
@@ -20,7 +22,9 @@ trigger: /couch-review
    - `nothing to do` → 끝. 게시하지 않는다.
    - `page UI changed` → 코드는 그대로고 템플릿이나 댓글 모듈만 바뀌었다. 2를 건너뛰고 3으로 간다.
    - `db_query comments where: …` 줄마다 그 `where` 로 `db_query` 를 부른다. 결과 문서마다 `id version side line path` 한 줄을 만들어 `printf '…' | S remap` 에 넣는다.
-   - `no last-build.json` → `db_list comments`(limit 1000)로 전부 읽고 같은 방법으로 remap.
+   - `no last-build.json: first build` → 첫 빌드다. remap 없이 3으로 간다.
+   - `no last-build.json: query all comments` → `db_list comments`(limit 1000)로 전부 읽고 같은 방법으로 remap.
+   - `changed N:` 줄은 앞 20개 경로만 보이고 나머지는 `(+K more)` 로 줄인다. `db_query` 줄은 모든 경로를 담는다.
 2. remap 이 `db_write ops: […]` 를 출력하면 그 배열을 그대로 `db_write` 로 보낸다. 버전 충돌이면 1부터 다시.
 3. `S build`
    - `publish: skip` → 끝.
