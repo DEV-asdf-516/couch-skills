@@ -51,7 +51,7 @@ test('binary package versions match the version of their crate', () => {
 
 test('the tarball holds every skill and the report lockfile, without tests or dependencies', () => {
   const files = packedFiles();
-  for (const path of ['couch-review/SKILL.md', 'couch-report/SKILL.md', 'couch-report/package-lock.json', 'couch-prose/SKILL.md', 'couch-handover/SKILL.md', 'couch-toss/SKILL.md', 'couch-toss/README.md', 'couch-toss/references/protocol.md', 'couch-comments/load.mjs', 'LICENSE']) assert.ok(files.includes(path), path);
+  for (const path of ['couch-review/SKILL.md', 'couch-report/SKILL.md', 'couch-report/package-lock.json', 'couch-prose/SKILL.md', 'couch-proxy/SKILL.md', 'couch-proxy/proxy/advisor_proxy.py', 'couch-proxy/proxy/mitm_addon.py', 'couch-handover/SKILL.md', 'couch-toss/SKILL.md', 'couch-toss/README.md', 'couch-toss/references/protocol.md', 'couch-comments/load.mjs', 'LICENSE']) assert.ok(files.includes(path), path);
   assert.deepEqual(files.filter((path) => /(^|\/)(node_modules|tests|target|\.DS_Store)(\/|$)/.test(path)), []);
 });
 
@@ -66,6 +66,22 @@ test('install links a working skill and can be repeated', () => {
   assert.equal(readlinkSync(link), join(home, '.claude/couch-skills/couch-prose'));
   assert.equal(spawnSync(process.execPath, [join(link, 'check.mjs'), '--rules']).status, 0);
   assert.ok(!existsSync(join(home, '.claude/skills/couch-review')));
+});
+
+test('couch-proxy installs as an executable CLI and leaves settings alone until setup', () => {
+  const dir = unpacked();
+  const home = tempDir();
+  const settings = join(home, '.claude/settings.json');
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  writeFileSync(settings, '{}');
+  const result = install(dir, home, 'couch-proxy');
+  assert.equal(result.status, 0, result.stderr);
+  const cli = join(home, '.claude/skills/couch-proxy/couch-proxy');
+  assert.ok(statSync(cli).mode & 0o100);
+  const help = spawnSync(cli, ['--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /couch-proxy setup/);
+  assert.equal(readFileSync(settings, 'utf8'), '{}');
 });
 
 test('a later install keeps the skills that are already linked', () => {
@@ -112,7 +128,7 @@ writeFileSync(dir + '/cli.js', '');
 `);
   const result = spawnSync(process.execPath, [join(dir, 'bin/couch-skills.mjs'), 'install'], { encoding: 'utf8', env: { ...process.env, HOME: home, npm_execpath: npm } });
   assert.equal(result.status, 0, result.stderr);
-  const skills = ['couch-handover', 'couch-prose', 'couch-report', 'couch-review', 'couch-toss'];
+  const skills = ['couch-handover', 'couch-prose', 'couch-proxy', 'couch-report', 'couch-review', 'couch-toss'];
   assert.deepEqual(readdirSync(join(home, '.claude/skills')).sort(), skills);
   for (const skill of skills) assert.ok(existsSync(join(home, '.claude/skills', skill, 'SKILL.md')), skill);
   for (const skill of ['couch-handover', 'couch-toss']) assert.equal(binaryOutput(home, skill), `${skill}\n`);

@@ -1,0 +1,275 @@
+#!/bin/bash
+# Caps the advisor server tool through a local proxy that Claude Code reaches via HTTPS_PROXY.
+# ANTHROPIC_BASE_URL stays first-party, otherwise Claude Code turns Remote Control off.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+DIR="${COUCH_PROXY_DIR:-$HOME/.claude/advisor-proxy}"
+SETTINGS="${COUCH_PROXY_SETTINGS:-$HOME/.claude/settings.json}"
+LABEL="${COUCH_PROXY_LABEL:-com.couch-skills.advisor}-proxy"
+MITM_LABEL="${COUCH_PROXY_LABEL:-com.couch-skills.advisor}-mitm"
+PORT="${COUCH_PROXY_PORT:-8788}"
+MITM_PORT="${COUCH_PROXY_MITM_PORT:-8789}"
+AGENTS="$HOME/Library/LaunchAgents"
+PLIST="$AGENTS/$LABEL.plist"
+MITM_PLIST="$AGENTS/$MITM_LABEL.plist"
+CA="$DIR/mitm/mitmproxy-ca-cert.pem"
+LOG="$DIR/advisor-proxy.jsonl"
+URL="http://127.0.0.1:$PORT"
+MITM_URL="http://127.0.0.1:$MITM_PORT"
+DOMAIN="gui/$(id -u)"
+USAGE="usage: couch-proxy setup [--max-uses N] [--advisor-model NAME] | status | health | stats [--days N] [--weekly] | restart | logs [N] | enable | disable | stop | uninstall"
+
+fail() { echo "error: $*" >&2; exit 1; }
+loaded() { launchctl print "$DOMAIN/$1" >/dev/null 2>&1; }
+wait_health() { curl -fs --max-time 3 --retry 10 --retry-delay 1 --retry-connrefused "$URL/__advisor_proxy/health" >/dev/null; }
+
+python_bin() {
+  if [ -f "$PLIST" ]; then
+    plutil -extract ProgramArguments.0 raw "$PLIST" 2>/dev/null && return
+  fi
+  local py
+  py="$(command -v python3)" || fail "python3 not found. Install Python 3.8 or later, then run setup again."
+  "$py" -c 'import sys; assert sys.version_info >= (3, 8); print(sys.executable)' 2>/dev/null \
+    || fail "$py is not a working Python 3.8 or later. On macOS run 'xcode-select --install' or install Python from python.org."
+}
+
+mitmdump_bin() {
+  local bin
+  bin="$(command -v mitmdump || true)"
+  for candidate in /opt/homebrew/bin/mitmdump /usr/local/bin/mitmdump; do
+    [ -n "$bin" ] || { [ -x "$candidate" ] && bin="$candidate"; }
+  done
+  if [ -z "$bin" ]; then
+    command -v brew >/dev/null || fail "mitmdump not found and Homebrew is missing. Install mitmproxy (https://mitmproxy.org), then run setup again."
+    echo "installing mitmproxy with Homebrew" >&2
+    brew install mitmproxy >&2
+    bin="$(brew --prefix)/bin/mitmdump"
+  fi
+  [ -x "$bin" ] || fail "mitmdump not found at $bin"
+  echo "$bin"
+}
+
+check_port() {
+  local port="$1" label="$2" who
+  loaded "$label" && return
+  who="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN 2>/dev/null | awk 'NR == 2 { print $1 " (pid " $2 ")" }' || true)"
+  [ -z "$who" ] || fail "port $port is already used by $who. Stop it, or pick other ports with COUCH_PROXY_PORT and COUCH_PROXY_MITM_PORT. Nothing was changed."
+}
+
+# settings.json is edited by key so the user's other settings and formatting survive.
+edit_settings() {
+  "$PY" -I - "$SETTINGS" "$@" <<'EOF'
+import json, os, sys, tempfile
+
+path, action, proxy, ca = sys.argv[1:5]
+model = sys.argv[5] if len(sys.argv) > 5 else ""
+data = {}
+if os.path.exists(path):
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+env = dict(data.get("env") or {})
+current = env.get("HTTPS_PROXY")
+if action in ("on", "check"):
+    if current and current != proxy:
+        sys.exit(f"error: {path} already sets HTTPS_PROXY={current}. Remove it first if this proxy should replace it. Nothing was changed.")
+if action == "check":
+    sys.exit(0)
+if action == "on":
+    base = env.pop("ANTHROPIC_BASE_URL", None)
+    if base and base.rstrip("/") != "https://api.anthropic.com":
+        print(f"note: removed ANTHROPIC_BASE_URL={base}; only api.anthropic.com is routed through the proxy", file=sys.stderr)
+    env.update({"HTTPS_PROXY": proxy, "NO_PROXY": "localhost,127.0.0.1,::1", "NODE_EXTRA_CA_CERTS": ca})
+    if model and "advisorModel" not in data:
+        data["advisorModel"] = model
+else:
+    if current != proxy:
+        print(f"settings: HTTPS_PROXY in {path} is {current or '(unset)'}, not this proxy; left unchanged")
+        sys.exit(0)
+    for key in ("HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS"):
+        env.pop(key, None)
+    print(f"settings: removed the proxy route from {path}")
+if env:
+    data["env"] = env
+else:
+    data.pop("env", None)
+os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".settings-")
+with os.fdopen(fd, "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False, indent=2)
+    f.write("\n")
+if os.path.exists(path):
+    os.chmod(tmp, os.stat(path).st_mode & 0o777)
+os.replace(tmp, path)
+EOF
+}
+
+backup_settings() {
+  [ -f "$SETTINGS" ] || return 0
+  mkdir -p "$DIR/backup"
+  cp -p "$SETTINGS" "$DIR/backup/settings.json.$(date +%Y%m%d-%H%M%S)"
+}
+
+install_file() {
+  local name="$1" src="$HERE/proxy/$1" dst="$DIR/$1"
+  if [ -f "$dst" ] && ! cmp -s "$src" "$dst"; then
+    cp -p "$dst" "$DIR/backup/$name.$(date +%Y%m%d-%H%M%S)"
+  fi
+  cp "$src" "$dst"
+}
+
+write_plists() {
+  local mitmdump="$1" max_uses="$2"
+  mkdir -p "$AGENTS"
+  "$PY" -I - "$PLIST" "$MITM_PLIST" "$LABEL" "$MITM_LABEL" "$PY" "$mitmdump" "$DIR" "$PORT" "$MITM_PORT" "$max_uses" <<'EOF'
+import plistlib, sys
+
+plist, mitm_plist, label, mitm_label, py, mitmdump, d, port, mitm_port, max_uses = sys.argv[1:11]
+with open(plist, "wb") as f:
+    plistlib.dump({
+        "Label": label,
+        "ProgramArguments": [py, "-I", f"{d}/advisor_proxy.py"],
+        "EnvironmentVariables": {"ADVISOR_MAX_USES": max_uses, "ADVISOR_PROXY_PORT": port,
+                                 "ADVISOR_PROXY_LOG": f"{d}/advisor-proxy.jsonl"},
+        "RunAtLoad": True,
+        "KeepAlive": True,
+        "StandardErrorPath": f"{d}/proxy.err",
+    }, f)
+with open(mitm_plist, "wb") as f:
+    plistlib.dump({
+        "Label": mitm_label,
+        "ProgramArguments": [mitmdump, "-q", "--listen-host", "127.0.0.1", "--listen-port", mitm_port,
+                             "--set", f"confdir={d}/mitm", "--set", r"allow_hosts=^api\.anthropic\.com(:443)?$",
+                             "-s", f"{d}/mitm_addon.py"],
+        "EnvironmentVariables": {"ADVISOR_PROXY_PORT": port},
+        # launchd's default of 256 open files runs out under parallel sessions.
+        "SoftResourceLimits": {"NumberOfFiles": 8192},
+        "RunAtLoad": True,
+        "KeepAlive": True,
+        "StandardErrorPath": f"{d}/mitm.err",
+        "StandardOutPath": f"{d}/mitm.err",
+    }, f)
+EOF
+}
+
+start_services() {
+  for pair in "$LABEL:$PLIST" "$MITM_LABEL:$MITM_PLIST"; do
+    launchctl bootout "$DOMAIN/${pair%%:*}" 2>/dev/null || true
+    for _ in $(seq 50); do loaded "${pair%%:*}" || break; sleep 0.2; done
+    launchctl bootstrap "$DOMAIN" "${pair#*:}"
+  done
+  wait_health || fail "the proxy did not answer on $URL. See $DIR/proxy.err"
+  for _ in $(seq 30); do [ -s "$CA" ] && break; sleep 0.5; done
+  [ -s "$CA" ] || fail "mitmdump did not create its CA at $CA. See $DIR/mitm.err"
+}
+
+# A POST to /v1/messages through mitmdump must reach the proxy and get Anthropic's answer back.
+verify_route() {
+  local before after code
+  before="$( [ -f "$LOG" ] && wc -l <"$LOG" || echo 0)"
+  code="$(curl -s --max-time 20 --retry 5 --retry-connrefused -o /dev/null -w '%{http_code}' \
+    -x "$MITM_URL" --cacert "$CA" -H 'content-type: application/json' -d '{}' \
+    https://api.anthropic.com/v1/messages)" || fail "no answer through $MITM_URL. See $DIR/mitm.err"
+  after="$( [ -f "$LOG" ] && wc -l <"$LOG" || echo 0)"
+  [ "$after" -gt "$before" ] || fail "api.anthropic.com answered $code but the request did not pass the proxy. See $DIR/mitm.err"
+  echo "route ok: mitmdump -> proxy -> api.anthropic.com (HTTP $code without a key, as expected)"
+}
+
+setup() {
+  local max_uses=1 model=fable
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --max-uses) max_uses="${2:?}"; shift 2 ;;
+      --advisor-model) model="${2:?}"; shift 2 ;;
+      *) fail "unknown option $1
+$USAGE" ;;
+    esac
+  done
+  [[ "$max_uses" =~ ^[0-9]+$ ]] || fail "--max-uses takes a whole number"
+  [ "$(uname -s)" = Darwin ] || fail "couch-proxy runs its services with launchd and needs macOS"
+
+  PY="$(python_bin)"
+  local mitmdump
+  mitmdump="$(mitmdump_bin)"
+  check_port "$PORT" "$LABEL"
+  check_port "$MITM_PORT" "$MITM_LABEL"
+  edit_settings check "$MITM_URL" "$CA"
+
+  mkdir -p "$DIR/mitm" "$DIR/backup"
+  chmod 700 "$DIR" "$DIR/mitm"
+  install_file advisor_proxy.py
+  install_file mitm_addon.py
+  write_plists "$mitmdump" "$max_uses"
+  start_services
+  verify_route
+
+  backup_settings
+  edit_settings on "$MITM_URL" "$CA" "$model"
+  echo "settings: $SETTINGS routes Claude Code through $MITM_URL (advisor max_uses=$max_uses per request)"
+  echo "done. Restart open Claude Code sessions; new sessions use the proxy."
+}
+
+PY=""
+case "${1:-status}" in
+  setup) shift; setup "$@" ;;
+  status)
+    for label in "$LABEL" "$MITM_LABEL"; do
+      echo "$label:"
+      launchctl print "$DOMAIN/$label" 2>/dev/null | grep -E '^\s*(state|pid|last exit code) =' || echo "  not loaded"
+    done
+    PY="$(python_bin)"
+    "$PY" -I -c 'import json, sys
+try:
+    env = json.load(open(sys.argv[1])).get("env") or {}
+except FileNotFoundError:
+    env = {}
+print("settings HTTPS_PROXY:", env.get("HTTPS_PROXY", "(unset)"))
+print("settings ANTHROPIC_BASE_URL:", env.get("ANTHROPIC_BASE_URL", "(unset)"))' "$SETTINGS"
+    ;;
+  health) curl -fsS --max-time 3 "$URL/__advisor_proxy/health"; echo ;;
+  stats) shift; PY="$(python_bin)"; ADVISOR_PROXY_LOG="$LOG" "$PY" -I "$DIR/advisor_proxy.py" stats "$@" ;;
+  restart)
+    launchctl kickstart -k "$DOMAIN/$LABEL"
+    launchctl kickstart -k "$DOMAIN/$MITM_LABEL"
+    wait_health
+    echo "restarted"
+    ;;
+  logs) tail -n "${2:-20}" "$DIR/proxy.err" "$DIR/mitm.err" ;;
+  enable)
+    [ -f "$PLIST" ] && [ -f "$MITM_PLIST" ] || fail "not set up yet. Run: couch-proxy setup"
+    PY="$(python_bin)"
+    edit_settings check "$MITM_URL" "$CA"
+    start_services
+    verify_route
+    backup_settings
+    edit_settings on "$MITM_URL" "$CA"
+    echo "enabled. Restart open Claude Code sessions."
+    ;;
+  disable)
+    # Open sessions keep using the proxy, so the services keep running until 'stop'.
+    PY="$(python_bin)"
+    backup_settings
+    edit_settings off "$MITM_URL" "$CA"
+    echo "Open Claude Code sessions keep using the proxy until they restart. After restarting them, run: couch-proxy stop"
+    ;;
+  stop)
+    launchctl bootout "$DOMAIN/$MITM_LABEL" 2>/dev/null || true
+    launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+    echo "stopped. A session that still routes through $MITM_URL loses API access until it restarts."
+    ;;
+  uninstall)
+    PY="$(python_bin)"
+    backup_settings
+    edit_settings off "$MITM_URL" "$CA"
+    launchctl bootout "$DOMAIN/$MITM_LABEL" 2>/dev/null || true
+    launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+    mkdir -p "$DIR/backup"
+    for file in "$PLIST" "$MITM_PLIST"; do
+      if [ -f "$file" ]; then mv "$file" "$DIR/backup/$(basename "$file").removed"; fi
+    done
+    echo "uninstalled: services removed. Restart open Claude Code sessions."
+    echo "logs, backups and the CA key stay in $DIR. To delete them: rm -r \"$DIR\""
+    ;;
+  -h|--help) echo "$USAGE" ;;
+  *) echo "$USAGE" >&2; exit 2 ;;
+esac

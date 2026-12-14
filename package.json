@@ -1,7 +1,7 @@
 {
   "name": "couch-skills",
   "version": "0.2.0",
-  "description": "Claude Code skills for phone code review, checked reports, Korean prose checks, conversation export and ChatGPT review loops",
+  "description": "Claude Code skills for phone code review, checked reports, Korean prose checks, conversation export, ChatGPT review loops and an advisor call cap proxy",
   "keywords": ["claude", "claude-code", "skills", "code-review", "korean"],
   "license": "MIT",
   "repository": {
@@ -20,6 +20,7 @@
     "bin/",
     "couch-comments/",
     "couch-prose/",
+    "couch-proxy/",
     "couch-review/",
     "couch-report/",
     "!couch-report/node_modules",

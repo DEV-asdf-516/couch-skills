@@ -7,7 +7,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const RUST_SKILLS = ['couch-handover', 'couch-toss'];
-const SKILLS = ['couch-review', 'couch-report', 'couch-prose', ...RUST_SKILLS];
+const SKILLS = ['couch-review', 'couch-report', 'couch-prose', 'couch-proxy', ...RUST_SKILLS];
 const COPIED = ['package.json', 'LICENSE', 'couch-comments', ...SKILLS];
 const USAGE = `usage: couch-skills install [${SKILLS.join('|')} ...]`;
 
