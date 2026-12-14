@@ -33,6 +33,9 @@ impl Workspace {
             workspace.add_program(name, &format!("echo {name} >> '{}'", log.display()));
         }
         workspace.git(&["init", "--quiet"]);
+        let excludes = workspace.path("excludes");
+        fs::write(&excludes, "").unwrap();
+        workspace.git(&["config", "core.excludesFile", excludes.to_str().unwrap()]);
         workspace
     }
 
