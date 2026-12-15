@@ -5,10 +5,12 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Stdio};
+use std::thread;
+use std::time::Duration;
 
 use couch_toss::store::{
-    self, Effect, EffectOutcome, Entry, JOURNAL_FILE, Journal, JournalEntry, Mapping, OWNER_FILE,
-    Owner, Run, RunOutcome, Store, Stored, WORKFLOW_FILE, Workflow, WorkflowRecord,
+    self, Admission, Effect, EffectOutcome, Entry, JOURNAL_FILE, Journal, JournalEntry, Mapping,
+    OWNER_FILE, Owner, Run, RunOutcome, Store, Stored, WORKFLOW_FILE, Workflow, WorkflowRecord,
 };
 use support::{Workspace, mode};
 
@@ -102,6 +104,21 @@ fn end_run(workflow: &Workflow, run: &Stored<Run>) {
     };
     let file = store::run_file(&run.value.run_id);
     workflow.write(&file, 1, run.version, ended).unwrap();
+}
+
+fn admit_again(store: &Store, workflow: &Workflow) -> Admission {
+    let mut attempts = 0;
+    loop {
+        match store.admit(workflow, "chatgpt", 1) {
+            Err(error)
+                if matches!(error.code, "WORKFLOW_BUSY" | "WORKTREE_BUSY") && attempts < 100 =>
+            {
+                attempts += 1;
+                thread::sleep(Duration::from_millis(10));
+            }
+            result => return result.unwrap(),
+        }
+    }
 }
 
 fn add_worktree(workspace: &Workspace) -> PathBuf {
@@ -236,7 +253,7 @@ fn a_new_run_after_the_end_keeps_the_chat_and_the_journal() {
     drop(first);
 
     let same = store.find_or_create("a").unwrap();
-    let second = store.admit(&same, "chatgpt", 1).unwrap();
+    let second = admit_again(&store, &same);
     assert_ne!(second.run.value.run_id, first_run);
     assert_eq!(read::<Mapping>(&same, &mapping_file).value, mapping);
     assert_eq!(read::<Journal>(&same, JOURNAL_FILE).value, journal);
@@ -246,7 +263,7 @@ fn a_new_run_after_the_end_keeps_the_chat_and_the_journal() {
     drop(second);
 
     let independent = store.find_or_create("b").unwrap();
-    store.admit(&independent, "chatgpt", 1).unwrap();
+    admit_again(&store, &independent);
     assert!(
         independent
             .read::<Mapping>(&mapping_file)
@@ -277,7 +294,7 @@ fn an_interrupted_run_continues_at_any_age() {
         };
         let file = store::run_file(&old.run_id);
         workflow.write(&file, 1, first.version, old).unwrap();
-        let next = store.admit(&workflow, "chatgpt", 1).unwrap().run.value;
+        let next = admit_again(&store, &workflow).run.value;
         assert_eq!(next.run_id == first.value.run_id, continues, "{outcome:?}");
         if continues {
             assert_eq!((next.context_requests, next.outcome), (2, None));

@@ -1,9 +1,12 @@
 #![allow(dead_code)]
 
 use std::fs::{self, Permissions};
+use std::io::ErrorKind;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::thread;
+use std::time::Duration;
 
 use tempfile::TempDir;
 
@@ -72,17 +75,25 @@ impl Workspace {
     }
 
     pub fn git(&self, arguments: &[&str]) {
-        let output = self
-            .command(self.path("bin/git"))
+        let mut command = self.command(self.path("bin/git"));
+        command
             .args([
                 "-c",
                 "user.name=test",
                 "-c",
                 "user.email=test@example.invalid",
             ])
-            .args(arguments)
-            .output()
-            .unwrap();
+            .args(arguments);
+        let mut attempts = 0;
+        let output = loop {
+            match command.output() {
+                Err(error) if error.kind() == ErrorKind::ExecutableFileBusy && attempts < 100 => {
+                    attempts += 1;
+                    thread::sleep(Duration::from_millis(10));
+                }
+                result => break result.unwrap(),
+            }
+        };
         assert!(output.status.success(), "{}", stderr(&output));
     }
 }
