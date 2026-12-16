@@ -12,7 +12,7 @@ Claude Code 에서 한 작업을 ChatGPT 웹의 프로젝트에 보내 리뷰받
 
 - macOS 또는 Linux, Git 저장소, Claude Code
 - Chrome 에 연결된 Claude in Chrome 확장과 ChatGPT 로그인
-- `GPT-6` 의 `Extra High` 를 고를 수 있는 ChatGPT 요금제. 2026-12-11 에 확인했을 때 Pro 에는 있고 Plus 에는 없었다.
+- `GPT-6.3 Astra` 의 `Extra High` 를 고를 수 있는 ChatGPT 요금제. 2026-12-11 에 `GPT-6` 으로 확인했을 때 Pro 에는 있고 Plus 에는 없었다. `GPT-6.3 Astra` 는 요금제별로 확인하지 않았다.
 - 리뷰를 받을 ChatGPT 프로젝트. 미리 만들어 둔다.
 - Linux 에서는 클립보드를 읽는 `wl-paste` 나 `xclip`
 
@@ -54,7 +54,7 @@ Claude Code 에서 `/couch-toss chatgpt` 를 부른다. 처음에는 프로젝�
 | 항목 | 기본값 | 뜻 |
 | --- | --- | --- |
 | `project_url`, `project_name` | 없음 | 리뷰를 받을 ChatGPT 프로젝트. 다른 프로젝트나 일반 채팅으로는 보내지 않는다 |
-| `model`, `effort`, `transport` | `GPT-6`, `Extra High`, `browser` | 다른 값은 쓸 수 없다 |
+| `model`, `effort`, `transport` | `GPT-6.3 Astra`, `Extra High`, `browser` | 다른 값은 쓸 수 없다 |
 | `limits.max_context_requests` | 5 | 리뷰 한 번에서 리뷰어의 추가 자료 요청에 답하는 횟수 |
 | `limits.max_no_progress_rounds` | 2 | 진전 없이 반복하는 리뷰 횟수. 새 세션이 시킨 일을 하지 않고 턴을 끝낸 횟수도 따로 세며, 중간에 진전이 있으면 0부터 다시 센다 |
 | `limits.max_format_corrections` | 2 | 리뷰 한 번에서 형식이 틀린 답을 다시 받는 횟수 |

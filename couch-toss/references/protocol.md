@@ -118,7 +118,7 @@ Errors go to stderr as `error[CODE]: text`. A stopped run shows the same code in
 | `BLOCKED_TRANSPORT` | Claude in Chrome is not connected, ChatGPT asks for a login or a human check, shows a limit notice, or its page has changed |
 | `PROJECT_MISMATCH` | project, chat or account is not the configured or recorded one |
 | `COMPOSER_NOT_EMPTY` | the composer holds text of the user; send or remove it |
-| `MODEL_NOT_FOUND`, `EFFORT_NOT_FOUND` | the account does not offer `GPT-6` or `Extra High` |
+| `MODEL_NOT_FOUND`, `EFFORT_NOT_FOUND` | the account does not offer `GPT-6.3 Astra` or `Extra High` |
 | `MODEL_NOT_VERIFIED` | the selection was not shown before the send, after it and after the reply |
 | `UPLOAD_FAILED`, `STATE_CHANGED` | the files or the text were not accepted as expected; nothing was sent |
 | `REPLY_NOT_COLLECTED` | the message was sent and one collection without sending found no reply; later runs start no browser session for it until `run <provider> --sent <request ID>` allows one more collection. After `max_reply_minutes` the run stops as `LIMIT_REACHED` and its stop message names that request ID |

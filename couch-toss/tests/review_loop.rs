@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use support::{Workspace, stderr};
 
 const INSIDE: &str = "COUCH_TOSS_TEST_STARTED";
-const LABEL: &str = "6 Extra High";
+const LABEL: &str = "6.3 Astra Extra High";
 
 fn isolated(test: &str) -> bool {
     if env::var_os(INSIDE).is_some() {
@@ -294,7 +294,7 @@ fn ready(document: &Document) -> String {
 fn labels() -> Labels {
     let label = || Label::compare(Some(LABEL.to_owned()), LABEL);
     Labels {
-        model: Label::compare(Some("GPT-6".to_owned()), "GPT-6"),
+        model: Label::compare(Some("GPT-6.3 Astra".to_owned()), "GPT-6.3 Astra"),
         before_send: label(),
         after_send: label(),
         after_reply: label(),
@@ -348,7 +348,7 @@ impl Fixture {
                 version: 1,
                 project_url: "https://chatgpt.com/g/g-p-1/project".to_owned(),
                 project_name: "Reviews".to_owned(),
-                model: "GPT-6".to_owned(),
+                model: "GPT-6.3 Astra".to_owned(),
                 effort: "Extra High".to_owned(),
                 transport: "browser".to_owned(),
                 limits: Limits::default(),

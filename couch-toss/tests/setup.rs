@@ -38,7 +38,7 @@ fn stdout(output: &Output) -> String {
 
 fn yaml(changes: &[(&str, &str)]) -> String {
     let mut text = format!(
-        "version: 1\nproject_url: {URL}\nproject_name: Reviews\nmodel: GPT-6\neffort: Extra High\ntransport: browser\n"
+        "version: 1\nproject_url: {URL}\nproject_name: Reviews\nmodel: GPT-6.3 Astra\neffort: Extra High\ntransport: browser\n"
     );
     for (old, new) in changes {
         assert!(text.contains(old), "{old}");
@@ -74,8 +74,8 @@ fn each_provider_problem_has_its_own_error_and_leaves_no_state() {
 fn a_configuration_that_breaks_a_rule_stops_with_its_own_error() {
     let project = format!("project_url: {URL}");
     for (old, new, code) in [
-        ("model: GPT-6", "model: GPT-6.2", "MODEL_NOT_ALLOWED"),
-        ("model: GPT-6", "model: Latest", "MODEL_NOT_ALLOWED"),
+        ("model: GPT-6.3 Astra", "model: GPT-6", "MODEL_NOT_ALLOWED"),
+        ("model: GPT-6.3 Astra", "model: Latest", "MODEL_NOT_ALLOWED"),
         ("Extra High", "High", "EFFORT_NOT_ALLOWED"),
         ("version: 1", "version: 2", "INVALID_CONFIG"),
         (

@@ -49,10 +49,10 @@ fn result(changes: &[(&str, Value)]) -> Value {
         "project_name": "Reviews",
         "account_label": "Test Pro",
         "chat_url": CHAT,
-        "model_label": "GPT-6",
-        "label_before_send": "6 Extra High",
-        "label_after_send": "6 Extra High",
-        "label_after_reply": "6 Extra High",
+        "model_label": "GPT-6.3 Astra",
+        "label_before_send": "6.3 Astra Extra High",
+        "label_after_send": "6.3 Astra Extra High",
+        "label_after_reply": "6.3 Astra Extra High",
         "visible_options": [],
     });
     for (name, value) in changes {
@@ -221,8 +221,8 @@ fn the_session_gets_the_contract_of_the_agent_file() {
         (&input["chat_url"], &input["account_label"]),
         (&Value::Null, &Value::Null)
     );
-    assert_eq!(input["model_label"], "GPT-6");
-    assert_eq!(input["composer_label"], "6 Extra High");
+    assert_eq!(input["model_label"], "GPT-6.3 Astra");
+    assert_eq!(input["composer_label"], "6.3 Astra Extra High");
     assert_eq!(input["wait_minutes"], 60);
     assert!(
         input["message"]

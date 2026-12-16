@@ -169,7 +169,7 @@ impl Script {
         } else if is_send && !is_blocked {
             self.artifacts(&document);
         }
-        let label = "6 Extra High";
+        let label = "6.3 Astra Extra High";
         let result = json!({
             "status": match (is_blocked, is_late) {
                 (true, _) => "LOGIN_REQUIRED",
@@ -181,7 +181,7 @@ impl Script {
             "project_name": "Reviews",
             "account_label": "Test Pro",
             "chat_url": CHAT,
-            "model_label": "GPT-6",
+            "model_label": "GPT-6.3 Astra",
             "label_before_send": label,
             "label_after_send": label,
             "label_after_reply": label,

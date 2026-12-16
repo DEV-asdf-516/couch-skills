@@ -18,7 +18,7 @@ use couch_toss::run::state_delivery;
 use couch_toss::store::{EffectOutcome, Mapping, Store, Workflow, mapping_file};
 use support::Workspace;
 
-const REQUIRED: &str = "6 Extra High";
+const REQUIRED: &str = "6.3 Astra Extra High";
 const PROJECT: &str = "https://chatgpt.com/g/g-p-1/project";
 
 #[derive(Clone)]
@@ -101,7 +101,7 @@ fn labels(texts: [Option<&str>; 3]) -> Labels {
     let [before_send, after_send, after_reply] =
         texts.map(|text| Label::compare(text.map(str::to_owned), REQUIRED));
     Labels {
-        model: Label::compare(Some("GPT-6".to_owned()), "GPT-6"),
+        model: Label::compare(Some("GPT-6.3 Astra".to_owned()), "GPT-6.3 Astra"),
         before_send,
         after_send,
         after_reply,

@@ -75,7 +75,7 @@ impl Fixture {
             version: 1,
             project_url: "https://chatgpt.com/g/g-p-1/project".to_owned(),
             project_name: "Reviews".to_owned(),
-            model: "GPT-6".to_owned(),
+            model: "GPT-6.3 Astra".to_owned(),
             effort: "Extra High".to_owned(),
             transport: "browser".to_owned(),
             limits: Limits::default(),

@@ -74,7 +74,7 @@ couch-toss의 약관 동의 기록은 `~/.claude/couch-toss`에, 리뷰 기록�
 
 couch-toss는 브라우저에서 ChatGPT를 조작하고 답을 자동으로 복사합니다. OpenAI 이용약관은 출력의 자동 추출을 금지하므로 ChatGPT 계정이 제한되거나 해지될 수 있고, 그 위험은 사용하는 사람이 집니다. 설치만으로는 아무것도 전송하지 않으며 Claude 설정도 바꾸지 않습니다. 첫 전송 전에 컴퓨터마다 이 위험을 받아들일지 묻습니다.
 
-Claude in Chrome 확장과, `GPT-6`의 `Extra High`를 고를 수 있는 ChatGPT 요금제가 필요합니다. 설정과 한도는 [couch-toss 문서](couch-toss/README.md)에 있습니다.
+Claude in Chrome 확장과, `GPT-6.3 Astra`의 `Extra High`를 고를 수 있는 ChatGPT 요금제가 필요합니다. 설정과 한도는 [couch-toss 문서](couch-toss/README.md)에 있습니다.
 
 ## 저장소에서 설치
 

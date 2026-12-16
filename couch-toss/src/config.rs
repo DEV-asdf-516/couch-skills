@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::store;
 
 pub const PATH: &str = ".couch/config.yml";
-pub const MODEL: &str = "GPT-6";
+pub const MODEL: &str = "GPT-6.3 Astra";
 pub const EFFORT: &str = "Extra High";
 pub const THRESHOLD_TOKENS: u64 = 400_000;
 

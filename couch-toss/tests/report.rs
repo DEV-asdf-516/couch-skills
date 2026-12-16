@@ -170,13 +170,13 @@ impl Fixture {
             .write(&round_file(&run.run_id, 1), 1, 0, round)
             .unwrap();
 
-        let label = || Label::compare(Some("6 Extra High".to_owned()), "6 Extra High");
+        let label = || Label::compare(Some("6.3 Astra Extra High".to_owned()), "6.3 Astra Extra High");
         let send = SendRecord {
             run_id: run.run_id.clone(),
             request_id: "req-1".to_owned(),
             is_session_init: false,
             labels: Labels {
-                model: Label::compare(Some("GPT-6".to_owned()), "GPT-6"),
+                model: Label::compare(Some("GPT-6.3 Astra".to_owned()), "GPT-6.3 Astra"),
                 before_send: label(),
                 after_send: label(),
                 after_reply: label(),
@@ -278,8 +278,8 @@ fn stored_values_are_shown_in_the_report_and_by_status() {
     fixture.add_round(&run);
     let report = render(&fixture.workflow, &run).unwrap();
     for (name, expected) in [
-        ("리뷰어", "chatgpt / GPT-6 / Extra High"),
-        ("리뷰어", "GPT-6, 6 Extra High"),
+        ("리뷰어", "chatgpt / GPT-6.3 Astra / Extra High"),
+        ("리뷰어", "GPT-6.3 Astra, 6.3 Astra Extra High"),
         ("리뷰 횟수", "1"),
         ("지적", "발견 2건 / 해결 0건 / 철회 0건 / 잔여 2건"),
         ("변경 사항", "R01 src/code.rs: 빈 입력을 거른다"),
