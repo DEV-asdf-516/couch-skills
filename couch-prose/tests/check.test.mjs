@@ -42,6 +42,34 @@ test('a repeated sentence is reported once with the first line', () => {
   assert.match(result.stdout, /-:3 1번째 줄/);
 });
 
+test('lines without letters or digits outside code are not repeated sentences', () => {
+  const text = [
+    '| 브랜치 | 배포 그룹 |',
+    '| --- | --- |',
+    '| `develop` | `sollink-develop` |',
+    '| `staging` | `sollink-staging` |',
+    '',
+    '| 이름 | 값 |',
+    '|:---|---:|',
+    '|:---|---:|',
+    '| --- | --- |',
+    '',
+    '---',
+    '***',
+    '---',
+    '***',
+  ].join('\n');
+  const result = run(text);
+  assert.equal(result.status, 0, result.stdout);
+});
+
+test('repeated prose inside table rows is still reported', () => {
+  const text = ['| 항목 | 설명 |', '| --- | --- |', '| `a` | 금요일에 배포가 끝납니다 |', '| `a` | 금요일에 배포가 끝납니다 |'].join('\n');
+  const result = run(text);
+  assert.deepEqual(ids(result), ['PROSE-008']);
+  assert.match(result.stdout, /-:4 3번째 줄/);
+});
+
 test('hit lines carry the match and each hit rule purpose follows once', () => {
   const rules = new Map(proseRules().map((rule) => [rule.id, rule.purpose]));
   const text = ['요약하면 배포가 늦어집니다.', '요약하면 일정이 바뀝니다.', '요약하면 범위가 줄었습니다.', '적용 방식은 추가 검토 필요.', '금요일에 배포가 끝납니다.', '금요일에 배포가 끝납니다.'].join('\n');

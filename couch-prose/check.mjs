@@ -27,7 +27,7 @@ function check(text, rules) {
       const match = rule.patterns.flatMap(({ re }) => forms.map((form) => new RegExp(re, 'u').exec(form))).find(Boolean);
       if (match) found.push({ line: sentence.line, id: rule.id, message: `"${match[0].trim()}"`, purpose: rule.purpose });
     }
-    if (sentence.text.length < MIN_REPEAT || /^[￼\s]+$/u.test(sentence.text)) continue;
+    if (sentence.text.length < MIN_REPEAT || !/[\p{L}\p{N}]/u.test(sentence.text)) continue;
     if (seen.has(sentence.text)) found.push({ line: sentence.line, id: 'PROSE-008', message: `${seen.get(sentence.text)}번째 줄과 같은 문장` });
     else seen.set(sentence.text, sentence.line);
   }
