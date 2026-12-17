@@ -1,6 +1,6 @@
 [package]
 name = "couch-toss"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Runs a ChatGPT review loop for the changes of a Claude Code session"
 publish = false
