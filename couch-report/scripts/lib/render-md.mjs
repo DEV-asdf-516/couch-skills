@@ -1,6 +1,7 @@
 import { chartLabels } from './chart.mjs';
 import { diagramsOf, flowMermaid } from './diagram.mjs';
 import { ACTION_EXTRA, effectLabel, reportOutline, sentenceSegments, summaryText } from './render-html.mjs';
+import { isStepList, stripStep } from './report.mjs';
 
 const escape = (text) => text.replace(/[\\`*_[\]<>|#]/g, '\\$&');
 
@@ -56,7 +57,8 @@ export function renderMarkdown(report, profile) {
         const f = find('findings', id);
         const target = homes.get(f.actionRefs[0]);
         const claim = inline(f.claim, report);
-        const items = (f.items ?? []).map((item) => `\n  - ${inline(item, report)}`).join('');
+        const stepped = isStepList(f.items);
+        const items = (f.items ?? []).map((item, n) => (stepped ? `\n  ${n + 1}. ${inline(stripStep(item), report)}` : `\n  - ${inline(item, report)}`)).join('');
         return `- ${lines(target === home ? claim : `${claim} → 대응: ${link(target)}`, f.conditions.map((c) => inline(c, report)), '  ')}${items}`;
       });
       if (findings.length) out.push(findings.join('\n'));

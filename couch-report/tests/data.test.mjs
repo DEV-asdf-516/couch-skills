@@ -132,3 +132,21 @@ test('reusing a frozen metric ID cannot hide a moved fact whose certainty was ra
   });
   assert.ok(ids.includes('DATA-005'), String(ids));
 });
+
+test('a finding whose items are numbered 1..n passes DATA-002 and renders as an ordered list', async () => {
+  const report = fixture();
+  const finding = report.findings[0];
+  finding.items = ['1. 접속', '2. 검색', '3. 다운로드'];
+  assert.deepEqual((await lint(report)).filter((id) => id === 'DATA-002'), []);
+  const { renderHtml } = await import('../scripts/lib/render-html.mjs');
+  const { loadRules } = await import('../scripts/lib/rules.mjs');
+  const { profile } = await loadRules();
+  const html = renderHtml(report, profile);
+  assert.match(html, /<ol><li>접속<\/li><li>검색<\/li><li>다운로드<\/li><\/ol>/);
+});
+
+test('numbered items out of sequence still fail DATA-002', async () => {
+  const report = fixture();
+  report.findings[0].items = ['1. 접속', '3. 다운로드'];
+  assert.ok((await lint(report)).includes('DATA-002'));
+});

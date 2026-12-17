@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { add, div, equal, isZero, mul, parseDecimal, roundDecimal, sub } from './decimal.mjs';
-import { parseSentence, sentenceFields } from './report.mjs';
+import { isStepList, parseSentence, sentenceFields, stripStep } from './report.mjs';
 
 const HUNDRED = parseDecimal('100');
 const PAIR_OPS = new Set(['sub', 'div', 'ratio', 'pctChange']);
@@ -164,9 +164,11 @@ export function preservation({ report, baseline }) {
 export function registration({ report, graph }) {
   const found = [];
   const names = report.entities.map((e) => e.text);
+  const stepFindings = new Set(report.findings.flatMap((f, i) => (isStepList(f.items) ? [i] : [])));
   for (const { pointer, role, text } of sentenceFields(report)) {
     if (role === 'cell') continue;
-    for (const node of parseSentence(text)) {
+    const stepped = role === 'item' && stepFindings.has(Number(pointer.split('/')[2]));
+    for (const node of parseSentence(stepped ? stripStep(text) : text)) {
       if (node.type !== 'text') continue;
       if (/\p{Nd}/u.test(node.value)) found.push({ pointer, message: `number typed as text in "${node.value.trim()}"; use a {m:ID} or {c:ID} token`, field: pointer.split('/').findLast((k) => !/^\d+$/.test(k)) });
       const name = names.find((n) => node.value.includes(n));

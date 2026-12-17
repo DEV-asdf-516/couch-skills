@@ -142,7 +142,7 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 - applies to: report, claim, condition, item, action, effect, status, summary, metric, calculation
 - stage: static, severity: error, fixable: no
 - scope: 문장 텍스트 노드의 숫자, 등록된 고유명사 원문의 문자열 포함, sourceRef와 from이 모두 없는 수치, 등록되지 않은 계산 입력을 판정함. 숫자 없이 쓴 수량 표현은 판정하지 않음.
-- exclusions: 표 셀의 숫자는 DATA-004에서 판정함. 참조 토큰 안의 값과 이름은 검사하지 않음.
+- exclusions: 표 셀의 숫자는 DATA-004에서 판정함. 참조 토큰 안의 값과 이름은 검사하지 않음. 한 주장의 items 전체가 1부터 차례로 붙은 'N. ' 번호로 시작하면 그 번호는 순서 표시로 보고 판정하지 않음.
 - fail: `{"set":{"/actions/0/status":"대상 3건 미적용"}}` (report)
 - pass: `{"set":{}}` (report)
 

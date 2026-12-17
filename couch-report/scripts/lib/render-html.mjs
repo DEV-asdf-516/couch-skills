@@ -5,7 +5,7 @@ import { diagramsOf, flowSvg } from './diagram.mjs';
 import { evaluateCalculation } from './data.mjs';
 import { emphasis as documentEmphasis } from './design.mjs';
 import { fontFaceCss } from './fonts.mjs';
-import { parseSentence, projectSentence } from './report.mjs';
+import { isStepList, parseSentence, projectSentence, stripStep } from './report.mjs';
 
 const asset = (name) => readFileSync(new URL(`../../assets/${name}`, import.meta.url), 'utf8');
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
@@ -98,7 +98,9 @@ function inline(text, report, { bold = true } = {}) {
 }
 
 const jump = (label, home) => `<span class="jump"><span>${label}</span><a href="#${home.anchor}">${esc(`${home.number}. ${home.sub.title}`)}</a></span>`;
-const list = (items, at = () => '') => (items.length ? `<ul>${items.map((item, i) => `<li${at(i)}>${item}</li>`).join('')}</ul>` : '');
+const list = (items, at = () => '', tag = 'ul') => (items.length ? `<${tag}>${items.map((item, i) => `<li${at(i)}>${item}</li>`).join('')}</${tag}>` : '');
+const itemList = (items = [], report) =>
+  isStepList(items) ? list(items.map((item) => inline(stripStep(item), report)), undefined, 'ol') : list(items.map((item) => inline(item, report)));
 
 function table(t, report, mark) {
   const head = t.columns.map((c) => `<th>${esc(c.label)}</th>`).join('');
@@ -144,7 +146,7 @@ function body(report, profile, mark) {
         const target = homes.get(f.actionRefs[0]);
         const lines = [f.claim, ...f.conditions].map((text) => inline(text, report));
         if (target !== home) lines.push(jump('조치', target));
-        return lines.join('<br>') + list((f.items ?? []).map((item) => inline(item, report)));
+        return lines.join('<br>') + itemList(f.items, report);
       });
       out.push(list(findings, (i) => mark(`findings/${sub.findingRefs[i]}`)));
       for (const id of sub.tableRefs ?? []) out.push(table(find('tables', id), report, mark));

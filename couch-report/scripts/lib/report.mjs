@@ -172,6 +172,10 @@ export function parseSentence(text) {
   return nodes;
 }
 
+export const STEP_MARKER = /^(\d+)\.\s+/;
+export const isStepList = (items = []) => items.length > 1 && items.every((t, i) => STEP_MARKER.exec(t)?.[1] === String(i + 1));
+export const stripStep = (text) => text.replace(STEP_MARKER, '');
+
 export function sentenceFields(report) {
   const fields = [];
   const add = (pointer, role, text) => {
