@@ -23,12 +23,14 @@ caption { text-align: left; color: var(--muted); font-size: var(--size-meta); pa
 th, td { border: 1px solid var(--rule); padding: var(--cell-padding); text-align: left; vertical-align: top; }
 th { font-weight: 700; }
 td.num { text-align: right; white-space: nowrap; }
+td.label { white-space: nowrap; }
 dl { display: grid; grid-template-columns: 7em 1fr; border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); }
 dt, dd { margin: 0; padding: var(--cell-padding); border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 dt { font-weight: 700; }
 dd ul { margin: 0; }
 figcaption { color: var(--muted); font-size: var(--size-meta); margin-bottom: 4px; }
 figure svg { display: block; width: 100%; max-width: var(--chart-max-width); height: auto; color: var(--ink); }
+figure img { display: block; max-width: 100%; height: auto; }
 .flow-narrow { display: none; }
 @media (max-width: 519px) {
   .flow-wide { display: none; }

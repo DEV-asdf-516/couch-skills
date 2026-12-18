@@ -14,7 +14,7 @@ function violatingReport(dir, count) {
   const report = JSON.parse(readFileSync(join(root, 'couch-report/tests/fixtures/perf.json'), 'utf8'));
   report.actions[1].do = '{e:ent-step}  단계 구간별 소요 시간 측정';
   for (let i = 0; i < count; i++) {
-    report.findings.push({ id: `f-m-${i}`, kind: 'status', claim: `{e:ent-batch} 상태 ${String.fromCharCode(0xac00 + i)}`, conditions: [], certainty: 'observed', evidenceRefs: [], actionRefs: [] });
+    report.findings.push({ id: `f-m-${i}`, kind: 'status', claim: `{e:ent-batch} 상태 ${String.fromCharCode(0xac00 + i)}`, conditions: [], certainty: 'observed', evidenceRefs: [], actionRefs: ['a-cache'] });
   }
   const path = join(dir, 'report.json');
   writeFileSync(path, JSON.stringify(report, null, 2));

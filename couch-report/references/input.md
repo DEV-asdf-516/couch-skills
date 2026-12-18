@@ -6,18 +6,21 @@
 
 - 문장 하나가 문자열 하나다. 여러 문장은 배열 원소로 나눈다(`conditions` 등).
 - 숫자와 등록한 대상 이름은 문장에 직접 쓰지 않고 참조한다: `{m:id}` 지표, `{c:id}` 계산, `{e:id}` 대상, `{l:id}` 출처 링크, `{q:id}` 인용. 중괄호 글자는 `{{`·`}}`.
+- 참조 바로 뒤 조사는 렌더러가 받침을 보고 고른다. `{e:id}은(는)`·`이(가)`·`을(를)`·`과(와)`·`(으)로` 로 쓰거나 아무 쪽으로 써도 된다(`{m:m1}으로` → `180ms로`). 뒤에 바로 글자가 붙으면(`{m:m1}이상`) 조사로 보지 않는다. 영문 이름의 읽기가 규칙과 다르면 대상에 `reading`(한글 읽기, 예: `Bot` → `"봇"`)을 둔다.
 - 명사형으로 끝낸다(합니다체·해요체 금지). 작성자가 한 일이 아니라 분석 대상의 상태를 쓴다.
 
 ## 객체
 
 - `metrics`: `raw`(원문 표기), `value`(소수 문자열), `unit`, `period`, `subject`(대상 id), `sourceRef`, `locator`, `certainty`(observed|estimated|conditional|unverified). 강조할 핵심 값에 `key: true` 를 하나 이상 둔다.
 - `calculations`: `op`(add, sub, mul, div, sum, mean, ratio, pctChange), `inputs`, `axis`(period|group), `unit`, `round {places, mode}`, `display`(signed|abs). 값은 스크립트가 정확히 계산하므로 결과를 직접 쓰지 않는다.
-- `findings`: `kind`(status|cause), `claim`(한 문장), `conditions`, `certainty`, `evidenceRefs`, `actionRefs`(하나 이상). 주장에 딸린 항목 나열은 `items`(선택, 명사구 허용)에 하나씩 넣으면 주장 아래 하위 목록으로 나온다. `conditions` 는 산정·적용 조건에만 쓴다.
+- `findings`: `kind`(status|cause), `claim`(한 문장), `conditions`, `certainty`, `evidenceRefs`, `actionRefs`(조치가 있을 때만, 없으면 빈 배열). 주장에 딸린 항목 나열은 `items`(선택, 명사구 허용)에 하나씩 넣으면 주장 아래 하위 목록으로 나온다. `conditions` 는 산정·적용 조건에만 쓴다.
 - `actions`: `kind` direct|investigate|conditional, `do`, `effect {kind, sentence}`(kind: money|time|errorRate|throughput|qualitative), `conditions`(선택), `status`, `findingRefs`, `entityRefs`. investigate 는 `target`·`obtains`·`decides`, conditional 은 `when`·`then` 이 더 필요하다.
-- `sections[].subsections[]`: 순서만 적는다. 번호와 앵커는 렌더러가 만든다. 표·차트·흐름도는 `tableRefs`·`chartRefs`·`diagramRefs` 로 붙인다.
-- `summaryRefs`(finding·지표 참조), `recommendationRefs`(우선순위 순 조치).
-- `tables`: 셀에는 숫자 대신 `{m:id}` 나 짧은 라벨만. `charts`: 가로 막대만, 항목마다 `metricRef` 와 색 id(neutral, increase, decrease, category-N).
-- `diagrams`(선택): 흐름도만. `{id, title, kind: "flow", nodes: [{id, entityRef, color?}], edges: [{from, to}]}`. 노드 이름은 `entityRef` 가 가리키는 대상 이름이라 자유 문자열을 받지 않는다. 노드 id 는 그 흐름도 안에서만 쓴다. 색은 neutral 이나 category-N. 배치는 렌더러가 정한다(넓은 화면은 왼쪽→오른쪽, 좁은 화면은 위→아래). 간선 없는 노드, 순환, 다른 노드를 가로지르는 간선은 lint 가 거부하고 노드는 프로필 상한(기본 12개)까지만 둔다. Markdown 에서는 같은 데이터로 `mermaid flowchart LR` 블록이 나온다.
+- `sections[].subsections[]`: 순서만 적는다. 내용은 `paragraphs`(문단 배열, 문단 하나는 한 문장씩 담은 문자열 배열이고 문장마다 줄바꿈된다), `findingRefs`(불릿으로 나오는 현황·원인), 표·도식·이미지를 필요한 것만 골라 쓴다. 문단도 문장 검사(합니다체 금지 등)를 받는다. 번호와 앵커는 렌더러가 만든다. 표·차트·도식·이미지는 `tableRefs`·`chartRefs`·`diagramRefs`·`imageRefs` 로 붙인다.
+- `summaryRefs`(finding·지표 참조, 맨 앞 요약으로 나오는 결론), `recommendationRefs`(우선순위 순 조치, 비우면 권장 조치안 절이 나오지 않는다). 메타(`document.meta`)·조치·지표·핵심 수치(`key`)는 모두 없어도 된다.
+- `tables`: 열 `kind` 는 `metric`(수치나 `{m:id}` 하나), `label`(짧은 라벨), `text`(문장 허용, 질문지·설명 열). 숫자는 `{m:id}` 로 참조한다. `charts`: 가로 막대만, 항목마다 `metricRef` 와 색 id(neutral, increase, decrease, category-N).
+- `diagrams`(선택): 흐름도(`kind: "flow"`) 또는 Mermaid(`kind: "mermaid"`). `{id, title, kind: "flow", nodes: [{id, entityRef, color?}], edges: [{from, to}]}`. 노드 이름은 `entityRef` 가 가리키는 대상 이름이라 자유 문자열을 받지 않는다. 노드 id 는 그 흐름도 안에서만 쓴다. 색은 neutral 이나 category-N. 배치는 렌더러가 정한다(넓은 화면은 왼쪽→오른쪽, 좁은 화면은 위→아래). 간선 없는 노드, 순환, 다른 노드를 가로지르는 간선은 lint 가 거부하고 노드는 프로필 상한(기본 12개)까지만 둔다. Markdown 에서는 같은 데이터로 `mermaid flowchart LR` 블록이 나온다.
+- Mermaid 도식: `{id, title, kind: "mermaid", source}`. `source` 는 Mermaid 원문 그대로다(시퀀스, 상태, 간트 등 모든 종류). export 때 Chromium 으로 밝은·어두운 SVG 를 미리 그려 HTML 에 `<img>` 로 넣고, Markdown 에는 ` ```mermaid ` 블록으로 넣는다. 문법 오류는 export 가 `source` 필드로 알려 준다. 도식 안 글자는 문장 검사를 받지 않으므로 수치는 본문 문장에 `{m:id}` 로 쓴다.
+- `images`(선택): `{id, title, file, alt, sourceRef?}`. `file` 은 report.json 기준 상대 경로(png, jpg, gif, webp, svg, 5MB 이하)다. HTML 에는 data URI 로 들어가 파일 하나로 전달되고, Markdown 은 out/ 기준 상대 링크라 이미지 파일을 함께 보내야 한다. `alt` 에 그림이 보여 주는 내용을 쓴다.
 - `directives`: 사용자가 특정 문장을 그대로 두라고 했을 때만 `{id, instruction, kind: "preserve", rules, refs}` 로 적는다. 도구가 스스로 만들지 않는다.
 
 ## 예시 (가상 값)

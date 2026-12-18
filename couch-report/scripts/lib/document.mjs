@@ -18,7 +18,7 @@ export const ACTION_FIELDS = {
 };
 const PLAIN_LABEL = new RegExp(`^(${Object.keys(ACTION_FIELDS).join('|')}):`);
 const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'i', 'img', 'ins', 'kbd', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var', 'wbr']);
-const OPAQUE_INLINE = new Set(['code', 'kbd', 'samp', 'img', 'var']);
+const OPAQUE_INLINE = new Set(['code', 'kbd', 'samp', 'img', 'var', 'q']);
 const NOT_RENDERED = new Set(['script', 'style', 'template', 'noscript', 'iframe', 'object', 'embed', 'link', 'meta', 'title', 'head', 'base']);
 
 export const documentKind = (path) => KINDS[extname(path).toLowerCase()];
@@ -170,9 +170,17 @@ function mdInline(m, nodes, astPath, lines, context) {
     const path = `${astPath}/${i}`;
     const start = node.position.start.offset;
     switch (node.type) {
-      case 'text':
-        lines.at(-1).push({ raw: m.source.slice(start, node.position.end.offset), start });
+      case 'text': {
+        const raw = m.source.slice(start, node.position.end.offset);
+        let at = 0;
+        for (const quoted of raw.matchAll(/“[^”\n]*”/gu)) {
+          if (quoted.index > at) lines.at(-1).push({ raw: raw.slice(at, quoted.index), start: start + at });
+          lines.at(-1).push({ raw: PLACEHOLDER, start: start + quoted.index, fixed: true });
+          at = quoted.index + quoted[0].length;
+        }
+        if (at < raw.length) lines.at(-1).push({ raw: raw.slice(at), start: start + at });
         break;
+      }
       case 'break':
         lines.push([]);
         break;

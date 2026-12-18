@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { SHARED_COMMENTS } from './comments.mjs';
+import { imagesOf, loadMedia } from './media.mjs';
 import { renderHtml } from './render-html.mjs';
 import { renderMarkdown } from './render-md.mjs';
 import { openReport } from './report.mjs';
@@ -35,6 +36,10 @@ function fingerprint(paths, report) {
     if (local === undefined) continue;
     const path = resolve(paths.dir, local);
     inputs[`source:${source.id}`] = existsSync(path) ? hashFile(path) : 'missing';
+  }
+  for (const image of imagesOf(report)) {
+    const path = resolve(paths.dir, image.file);
+    inputs[`image:${image.id}`] = existsSync(path) ? hashFile(path) : 'missing';
   }
   const packageFiles = [
     ...PACKAGE_DIRS.map((dir) => join(PACKAGE, dir)).filter(existsSync).flatMap(walk),
@@ -94,6 +99,8 @@ export async function verifyExport(workspaceDir) {
   const formats = report.document.output.formats;
   if (record.profile !== profile.id || record.package.version !== version) reasons.push('profile or package version changed since export');
   if (outputs.map((o) => o.format).join() !== formats.join()) reasons.push('output formats changed since export');
+  const media = await loadMedia(report, paths.report);
+  if (media.problems.length) reasons.push(`media can no longer be loaded: ${media.problems[0].message}`);
   for (const output of outputs) {
     if (output.path !== relative(paths.dir, output.file)) {
       reasons.push(`recorded output path ${output.path} is not ${relative(paths.dir, output.file)}`);
@@ -104,7 +111,9 @@ export async function verifyExport(workspaceDir) {
       continue;
     }
     if (hashFile(output.file) !== output.sha256) reasons.push(`${output.path} was edited after export`);
-    if (sha256(RENDER[output.format](report, profile)) !== output.sha256) reasons.push(`${output.path} differs from a fresh render`);
+    if (media.problems.length) continue;
+    const fresh = RENDER[output.format](report, profile, { ...media, outDir: dirname(output.file) });
+    if (sha256(fresh) !== output.sha256) reasons.push(`${output.path} differs from a fresh render`);
   }
   if (record.executed.join() !== [...profile.required].sort().join()) reasons.push('executed rules differ from the required rules');
   if (formats.includes('html') && record.states.renderCheck !== 'PASS') reasons.push('render check did not pass');

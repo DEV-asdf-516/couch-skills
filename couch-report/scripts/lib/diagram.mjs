@@ -224,6 +224,7 @@ export function diagramFit(report, profile) {
   const t = profile.tokens.diagram;
   const found = [];
   diagramsOf(report).forEach((diagram, i) => {
+    if (diagram.kind === 'mermaid') return;
     const pointer = `/diagrams/${i}`;
     if (diagram.nodes.length > t.maxNodes) {
       found.push({ pointer: `${pointer}/nodes`, message: `diagram ${diagram.id} has ${diagram.nodes.length} nodes, above ${t.maxNodes}; split the diagram`, field: 'nodes' });

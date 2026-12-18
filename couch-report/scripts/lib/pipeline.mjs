@@ -1,9 +1,10 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { documentKind, parseDocument } from './document.mjs';
 import { fixReport, setAt } from './fix.mjs';
 import { outputBase, sha256, verifyExport, writeRecord } from './integrity.mjs';
+import { loadMedia } from './media.mjs';
 import { renderCheck } from './render-check.mjs';
 import { renderHtml } from './render-html.mjs';
 import { renderMarkdown } from './render-md.mjs';
@@ -13,6 +14,9 @@ import { readBaseline, workspacePaths, writeFileAtomic, writeJsonAtomic } from '
 
 const TOKEN = /\{\s*([mcelqMCELQ])\s*:\s*([A-Za-z0-9_.-]+)\s*\}/g;
 const NEGATION = /않|없|못|아니|아닌|불가|미확인/g;
+
+const mediaDiagnostics = (problems, reportPath) =>
+  problems.map((p) => diagnostic('INPUT', reportPath, { astPath: p.pointer, message: p.message, field: p.field }));
 
 const staticState = (diagnostics) =>
   diagnostics.some((d) => d.ruleId === 'INPUT') ? 'INCOMPLETE' : diagnostics.length ? 'FAIL' : 'PASS';
@@ -84,15 +88,17 @@ export async function buildReport(reportPath) {
   const { report } = openReport(reportPath);
   const { profile } = await loadRules();
   const base = outputBase(report);
+  const media = await loadMedia(report, reportPath);
+  if (media.problems.length) return { ...makeResult('build', mediaDiagnostics(media.problems, reportPath), { states: { staticCheck: 'INCOMPLETE' }, directives: lint.directives }), outputs: [] };
   const outputs = [];
   const diagnostics = [];
   for (const format of report.document.output.formats) {
     const { render, kind } = RENDERERS[format];
     const file = join(workspacePaths(reportPath).build, `${base}.${format}`);
-    const source = render(report, profile);
+    const source = render(report, profile, { ...media, outDir: dirname(file) });
     writeFileAtomic(file, source);
     outputs.push(file);
-    const { diagnostics: found } = await runChecks({ kind, file, doc: parseDocument(file, source) }, 'static');
+    const { diagnostics: found } = await runChecks({ kind, file, doc: parseDocument(file, source), tables: report.tables }, 'static');
     diagnostics.push(...found);
   }
   return { ...makeResult('build', diagnostics, { states: { staticCheck: staticState(diagnostics) }, directives: lint.directives }), outputs };
@@ -115,12 +121,14 @@ export async function exportReport(reportPath) {
   const paths = workspacePaths(reportPath);
   const base = outputBase(report);
   const executed = new Set(lint.executed);
+  const media = await loadMedia(report, reportPath);
+  if (media.problems.length) return makeResult('export', mediaDiagnostics(media.problems, reportPath), { states: { staticCheck: 'INCOMPLETE' }, directives });
   const diagnostics = [];
   const rendered = {};
   for (const [format, { render, kind }] of Object.entries(RENDERERS)) {
     const file = join(paths.out, `${base}.${format}`);
-    const source = render(report, profile);
-    const checked = await runChecks({ kind, file, doc: parseDocument(file, source) }, 'static');
+    const source = render(report, profile, { ...media, outDir: dirname(file) });
+    const checked = await runChecks({ kind, file, doc: parseDocument(file, source), tables: report.tables }, 'static');
     diagnostics.push(...checked.diagnostics);
     for (const id of checked.executed) executed.add(id);
     rendered[format] = { format, kind, file, source, temp: join(paths.out, `.${base}.export-tmp.${format}`) };

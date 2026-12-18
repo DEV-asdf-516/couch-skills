@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { chartSvg, escapeXml } from './chart.mjs';
 import { reportCommentsScript } from './comments.mjs';
 import { diagramsOf, flowSvg } from './diagram.mjs';
+import { imagesOf } from './media.mjs';
+import { svgDataUri } from './mermaid.mjs';
 import { evaluateCalculation } from './data.mjs';
 import { emphasis as documentEmphasis } from './design.mjs';
 import { fontFaceCss } from './fonts.mjs';
@@ -77,7 +79,7 @@ export function emphasis(context, rule) {
       found.push({ pointer: `/metrics/${i}/raw`, message: `key metric ${m.id} "${m.raw}" is more than a number and its unit`, field: 'key' });
     }
   });
-  if (![...report.metrics, ...report.calculations].some((x) => x.key)) {
+  if (report.metrics.length + report.calculations.length && ![...report.metrics, ...report.calculations].some((x) => x.key)) {
     found.push({ pointer: '/metrics', message: 'no metric or calculation is marked key; mark the values the reader must see first', field: 'key' });
   }
   return found;
@@ -104,8 +106,10 @@ const itemList = (items = [], report) =>
 
 function table(t, report, mark) {
   const head = t.columns.map((c) => `<th>${esc(c.label)}</th>`).join('');
+  const prose = t.columns.some((c) => c.kind === 'text');
+  const cellClass = { metric: ' class="num"', text: ' class="text"', label: prose ? ' class="label"' : '' };
   const rows = t.rows.map(
-    (row) => `<tr${mark(`tables/${t.id}/rows/${row.id}`)}>${row.cells.map((cell, k) => `<td${t.columns[k]?.kind === 'metric' ? ' class="num"' : ''}>${inline(cell, report, { bold: false })}</td>`).join('')}</tr>`,
+    (row) => `<tr${mark(`tables/${t.id}/rows/${row.id}`)}>${row.cells.map((cell, k) => `<td${cellClass[t.columns[k]?.kind] ?? ''}>${inline(cell, report, { bold: false })}</td>`).join('')}</tr>`,
   );
   return `<div class="table-wrap"${mark(`tables/${t.id}`)}><table><caption>${esc(t.title)}</caption><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
@@ -121,13 +125,21 @@ function actionList(action, report, mark) {
   return `<dl>${fields.map(([field, label, value]) => `<dt>${label}</dt><dd${mark(`actions/${action.id}/${field}`)}>${value}</dd>`).join('')}</dl>`;
 }
 
-function body(report, profile, mark) {
+function mermaidPicture(diagram, report, media) {
+  const svgs = media.mermaid?.get(diagram.id);
+  if (!svgs) throw new Error(`mermaid diagram ${diagram.id} was not rendered`);
+  const alt = esc(diagram.title);
+  if (report.document.output.theme === 'dark') return `<img class="diagram" src="${svgDataUri(svgs.dark)}" alt="${alt}">`;
+  return `<picture><source media="(prefers-color-scheme: dark)" srcset="${svgDataUri(svgs.dark)}"><img class="diagram" src="${svgDataUri(svgs.light)}" alt="${alt}"></picture>`;
+}
+
+function body(report, profile, mark, media) {
   const { sections, homes, sources } = reportOutline(report);
   const find = (collection, id) => report[collection].find((item) => item.id === id);
   const out = [`<h1${mark('document/name')}>${esc(report.document.name)}</h1>`];
   if (report.document.meta.length) out.push(`<p class="meta"${mark('document/meta')}>${report.document.meta.map((m) => esc(`${m.label}: ${m.value}`)).join(' · ')}</p>`);
   out.push('<h3>요약</h3>', list(report.summaryRefs.map((item) => inline(summaryText(item, report), report)), (i) => mark(`summaryRefs/${report.summaryRefs[i].ref}`)));
-  out.push(
+  if (report.recommendationRefs.length) out.push(
     '<h3>권장 조치안</h3>',
     `<ol>${report.recommendationRefs
       .map((id) => {
@@ -141,11 +153,12 @@ function body(report, profile, mark) {
     for (const home of subsections) {
       const { sub } = home;
       out.push(`<h3 id="${home.anchor}"${mark(`subsections/${sub.id}`)}>${esc(`${home.number}. ${sub.title}`)}</h3>`);
-      const findings = sub.findingRefs.map((id) => {
+      (sub.paragraphs ?? []).forEach((paragraph, k) => out.push(`<p${mark(`subsections/${sub.id}/paragraphs/${k}`)}>${paragraph.map((text) => inline(text, report)).join('<br>')}</p>`));
+      const findings = (sub.findingRefs ?? []).map((id) => {
         const f = find('findings', id);
         const target = homes.get(f.actionRefs[0]);
         const lines = [f.claim, ...f.conditions].map((text) => inline(text, report));
-        if (target !== home) lines.push(jump('조치', target));
+        if (target && target !== home) lines.push(jump('조치', target));
         return lines.join('<br>') + itemList(f.items, report);
       });
       out.push(list(findings, (i) => mark(`findings/${sub.findingRefs[i]}`)));
@@ -156,7 +169,14 @@ function body(report, profile, mark) {
       }
       for (const id of sub.diagramRefs ?? []) {
         const diagram = diagramsOf(report).find((d) => d.id === id);
-        out.push(`<figure${mark(`diagrams/${id}`)}><figcaption>${esc(diagram.title)}</figcaption>${flowSvg(diagram, report, profile)}</figure>`);
+        const drawing = diagram.kind === 'mermaid' ? mermaidPicture(diagram, report, media) : flowSvg(diagram, report, profile);
+        out.push(`<figure${mark(`diagrams/${id}`)}><figcaption>${esc(diagram.title)}</figcaption>${drawing}</figure>`);
+      }
+      for (const id of sub.imageRefs ?? []) {
+        const image = imagesOf(report).find((img) => img.id === id);
+        const loaded = media.images?.get(id);
+        if (!loaded) throw new Error(`image ${id} was not loaded`);
+        out.push(`<figure${mark(`images/${id}`)}><figcaption>${esc(image.title)}</figcaption><img src="${loaded.uri}" alt="${esc(image.alt)}"></figure>`);
       }
       if (sub.actionRef !== undefined) out.push(actionList(find('actions', sub.actionRef), report, mark));
     }
@@ -189,10 +209,10 @@ function tokenCss(profile, dark) {
   return `${root}\n:root[data-theme="dark"] { ${colors(themes.dark)} }\n@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${colors(themes.dark)} } }`;
 }
 
-export function renderHtml(report, profile) {
+export function renderHtml(report, profile, media = {}) {
   const { name, lang, output } = report.document;
   const artifact = output.target === 'artifact';
-  const markup = body(report, profile, artifact ? (anchor) => ` data-c="${esc(anchor)}"` : () => '');
+  const markup = body(report, profile, artifact ? (anchor) => ` data-c="${esc(anchor)}"` : () => '', media);
   const fill = {
     lang,
     theme: output.theme === 'dark' ? ' data-theme="dark"' : '',

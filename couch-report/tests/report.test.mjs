@@ -42,12 +42,16 @@ test('the three domain fixtures pass lint', async () => {
   }
 });
 
-test('a status finding without actionRefs fails PROSE-011', async () => {
+test('a status finding without actionRefs passes PROSE-011, an action that does not name its finding fails it', async () => {
   const report = fixture();
-  report.findings[0].actionRefs = [];
-  const result = await lintReport(workspace(report));
-  assert.equal(result.status, 'fail');
-  assert.ok(ids(result).includes('PROSE-011'));
+  const bare = fixture();
+  bare.findings[0].actionRefs = [];
+  const result = await lintReport(workspace(bare));
+  assert.ok(!ids(result).includes('PROSE-011'), JSON.stringify(result.diagnostics));
+  const action = report.actions.find((a) => a.id === report.findings[0].actionRefs[0]);
+  action.findingRefs = action.findingRefs.filter((ref) => ref !== report.findings[0].id).concat(action.findingRefs.length > 1 ? [] : [report.findings[1].id]);
+  const unlinked = await lintReport(workspace(report));
+  assert.ok(ids(unlinked).includes('PROSE-011'), JSON.stringify(unlinked.diagnostics));
 });
 
 test('graph defects each yield one STRUCT-013', async () => {

@@ -1,5 +1,7 @@
+import { relative, sep } from 'node:path';
 import { chartLabels } from './chart.mjs';
 import { diagramsOf, flowMermaid } from './diagram.mjs';
+import { imagesOf } from './media.mjs';
 import { ACTION_EXTRA, effectLabel, reportOutline, sentenceSegments, summaryText } from './render-html.mjs';
 import { isStepList, stripStep } from './report.mjs';
 
@@ -32,13 +34,20 @@ function actionBlock(action, report) {
   return out.join('\n');
 }
 
-export function renderMarkdown(report, profile) {
+function mermaidBlock(diagram) {
+  const source = diagram.source.replace(/\s+$/, '');
+  const titled = /^\s*---/.test(source) ? source : ['---', `title: ${JSON.stringify(diagram.title.replace(/\s+/g, ' ').trim())}`, '---', source].join('\n');
+  const fence = '`'.repeat(Math.max(3, ...[...source.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return `${fence}mermaid\n${titled}\n${fence}`;
+}
+
+export function renderMarkdown(report, profile, media = {}) {
   const { sections, homes, sources } = reportOutline(report);
   const find = (collection, id) => report[collection].find((item) => item.id === id);
   const out = [`# ${escape(report.document.name)}`];
   if (report.document.meta.length) out.push(report.document.meta.map((m) => escape(`${m.label}: ${m.value}`)).join(' · '));
   out.push('### 요약', report.summaryRefs.map((item) => `- ${inline(summaryText(item, report), report)}`).join('\n'));
-  out.push(
+  if (report.recommendationRefs.length) out.push(
     '### 권장 조치안',
     report.recommendationRefs
       .map((id, i) => {
@@ -53,13 +62,14 @@ export function renderMarkdown(report, profile) {
     for (const home of subsections) {
       const { sub } = home;
       out.push(`<a id="${home.anchor}"></a>\n### ${escape(`${home.number}. ${sub.title}`)}`);
-      const findings = sub.findingRefs.map((id) => {
+      for (const paragraph of sub.paragraphs ?? []) out.push(lines(inline(paragraph[0], report), paragraph.slice(1).map((text) => inline(text, report)), ''));
+      const findings = (sub.findingRefs ?? []).map((id) => {
         const f = find('findings', id);
         const target = homes.get(f.actionRefs[0]);
         const claim = inline(f.claim, report);
         const stepped = isStepList(f.items);
         const items = (f.items ?? []).map((item, n) => (stepped ? `\n  ${n + 1}. ${inline(stripStep(item), report)}` : `\n  - ${inline(item, report)}`)).join('');
-        return `- ${lines(target === home ? claim : `${claim} → 대응: ${link(target)}`, f.conditions.map((c) => inline(c, report)), '  ')}${items}`;
+        return `- ${lines(!target || target === home ? claim : `${claim} → 대응: ${link(target)}`, f.conditions.map((c) => inline(c, report)), '  ')}${items}`;
       });
       if (findings.length) out.push(findings.join('\n'));
       for (const id of sub.tableRefs ?? []) {
@@ -71,7 +81,16 @@ export function renderMarkdown(report, profile) {
         const rows = chartLabels(chart, report).map((row) => [escape(row.name), escape(row.value)]);
         out.push(table([escape(chart.title), '값'], rows));
       }
-      for (const id of sub.diagramRefs ?? []) out.push(flowMermaid(diagramsOf(report).find((d) => d.id === id), report));
+      for (const id of sub.diagramRefs ?? []) {
+        const diagram = diagramsOf(report).find((d) => d.id === id);
+        out.push(diagram.kind === 'mermaid' ? mermaidBlock(diagram) : flowMermaid(diagram, report));
+      }
+      for (const id of sub.imageRefs ?? []) {
+        const image = imagesOf(report).find((img) => img.id === id);
+        const loaded = media.images?.get(id);
+        const target = loaded && media.outDir ? relative(media.outDir, loaded.file).split(sep).join('/') : image.file;
+        out.push(`![${escape(image.alt)}](<${target.replace(/[<>]/g, encodeURIComponent)}> "${image.title.replace(/["\\]/g, '\\$&')}")`);
+      }
       if (sub.actionRef !== undefined) out.push(actionBlock(find('actions', sub.actionRef), report));
     }
   }

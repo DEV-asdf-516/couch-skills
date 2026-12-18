@@ -23,10 +23,6 @@ export function findingActions({ report, graph }) {
   const found = [];
   const actions = new Map(report.actions.map((a) => [a.id, a]));
   report.findings.forEach((f, i) => {
-    if (f.actionRefs.length === 0) {
-      found.push({ pointer: `/findings/${i}`, message: `${f.kind} finding ${f.id} has no action`, field: 'actionRefs' });
-      return;
-    }
     f.actionRefs.forEach((id, j) => {
       if (!resolved(graph, id, 'action')) return;
       if (!actions.get(id).findingRefs.includes(f.id)) {
@@ -95,8 +91,8 @@ export function actionFields({ report, doc }) {
   return found;
 }
 
-export function tableCells({ report, doc }, rule) {
-  if (doc) return docTableCells(doc, rule);
+export function tableCells({ report, doc, tables }, rule) {
+  if (doc) return docTableCells(doc, rule, tables);
   const found = [];
   const number = new RegExp(rule.patterns.number);
   const sentence = new RegExp(rule.patterns.sentence);
@@ -112,7 +108,7 @@ export function tableCells({ report, doc }, rule) {
       }
       row.cells.forEach((cell, k) => {
         const column = t.columns[k];
-        if (!column || cell === '') return;
+        if (!column || cell === '' || column.kind === 'text') return;
         const nodes = parseSentence(cell);
         const only = nodes.length === 1 ? nodes[0] : null;
         const isValue = only && (['metric', 'calculation'].includes(only.type) || (only.type === 'text' && number.test(only.value)));
@@ -165,7 +161,7 @@ export function referenceIntegrity({ report, graph, doc }) {
     }
   }
   found.push(...cycles(graph.partOf, 'partOf'), ...cycles(graph.calcDeps, 'calculation'));
-  diagramsOf(report).forEach((d, i) => found.push(...flowProblems(d).map((p) => ({ ...p, pointer: `/diagrams/${i}${p.pointer}` }))));
+  diagramsOf(report).forEach((d, i) => d.kind !== 'mermaid' && found.push(...flowProblems(d).map((p) => ({ ...p, pointer: `/diagrams/${i}${p.pointer}` }))));
   return found;
 }
 
@@ -234,23 +230,16 @@ export function titleCount({ doc }) {
   return h1s.slice(1).map((h) => ({ ...at(h), message: `extra H1 "${headingText(h)}"; one H1 per document`, field: 'title' }));
 }
 
-export function metaLine({ doc }) {
-  const index = doc.blocks.findIndex((b) => b.type === 'heading' && b.depth === 1);
-  if (index < 0) return [];
-  const next = doc.blocks[index + 1];
-  return next?.type === 'paragraph' && next.meta ? [] : [{ ...at(doc.blocks[index]), message: 'meta line (period and scope) must follow the title', field: 'meta' }];
-}
-
 export function frontOrder({ doc }) {
   const index = doc.blocks.findIndex((b) => b.type === 'heading' && b.depth === 1);
   const start = doc.blocks[index + 1]?.meta ? index + 2 : index + 1;
   const end = doc.blocks.findIndex((b) => b.type === 'heading' && b.depth === 2);
   const front = doc.blocks.slice(start, end < 0 ? undefined : end);
+  const recommends = front[2]?.type === 'heading' && front[2].depth === 3 && headingText(front[2]) === '권장 조치안';
   const expected = [
     (b) => b.type === 'heading' && b.depth === 3 && headingText(b) === '요약',
     (b) => b.type === 'list' && !b.ordered,
-    (b) => b.type === 'heading' && b.depth === 3 && headingText(b) === '권장 조치안',
-    (b) => b.type === 'list' && b.ordered,
+    ...(recommends ? [(b) => b.type === 'heading' && b.depth === 3 && headingText(b) === '권장 조치안', (b) => b.type === 'list' && b.ordered] : []),
   ];
   const labels = ['### 요약 heading', 'summary bullet list', '### 권장 조치안 heading', 'numbered recommendation list'];
   for (const [i, test] of expected.entries()) {
@@ -260,7 +249,7 @@ export function frontOrder({ doc }) {
       return [{ ...at(where), message: `expected ${labels[i]} before the body sections`, field: 'order' }];
     }
   }
-  return front.length > expected.length ? [{ ...at(front[expected.length]), message: 'unexpected block between recommendations and the first section', field: 'order' }] : [];
+  return front.length > expected.length ? [{ ...at(front[expected.length]), message: 'unexpected block between the summary or recommendations and the first section', field: 'order' }] : [];
 }
 
 export function numbering({ doc }) {
@@ -288,27 +277,15 @@ function docHeadings(doc, rule) {
   return found;
 }
 
-export function findingBullets({ doc }) {
-  return doc.blocks
-    .filter((b) => b.type === 'paragraph' && b.zone === 'body')
-    .map((b) => ({ ...at(b), message: 'status and cause belong in finding bullets, not a paragraph', field: 'findings' }));
-}
-
 function docActionLinks(doc) {
   const found = [];
-  const { actionBlocks, sections } = outline(doc);
-  const ownAction = new Set(
-    sections
-      .flatMap((s) => s.subs)
-      .filter((sub) => actionBlocks.some((a) => sub.blocks.some((b) => b === a.block || b.items?.includes(a.block))))
-      .flatMap((sub) => sub.blocks.flatMap((b) => b.items ?? [])),
-  );
+  const { actionBlocks } = outline(doc);
   for (const item of findingItems(doc)) {
     const text = item.units.map((u) => u.text).join(' ');
     const link = item.links.at(-1);
     const linked = item.jump || /→\s*대응:/.test(text);
-    if (!linked && ownAction.has(item)) continue;
-    if (!linked || !link?.href.startsWith('#')) {
+    if (!linked) continue;
+    if (!link?.href.startsWith('#')) {
       found.push({ ...at(item), message: 'finding needs an action in its own subsection, or a "조치" chip (HTML) or "→ 대응: N-M. title" (Markdown) linking to it', field: 'link' });
       continue;
     }
@@ -363,15 +340,23 @@ function docActionFields(doc) {
   return found;
 }
 
-function docTableCells(doc, rule) {
+function proseColumns(header, tables = []) {
+  const labels = header.map((cell) => cell.text).join('\u0000');
+  const spec = tables.find((t) => t.columns.map((c) => c.label).join('\u0000') === labels);
+  return new Set(spec ? spec.columns.flatMap((c, k) => (c.kind === 'text' ? [k] : [])) : []);
+}
+
+function docTableCells(doc, rule, tables) {
   const found = [];
   const number = new RegExp(rule.patterns.number);
   const sentence = new RegExp(rule.patterns.sentence);
   for (const table of doc.blocks.filter((b) => b.type === 'table')) {
     const [header, ...rows] = table.rows;
+    const prose = proseColumns(header, tables);
     for (const row of rows) {
       if (row.length !== header.length) found.push({ ...at(row[0] ?? table), message: `row has ${row.length} cells for ${header.length} columns`, field: 'cells' });
-      for (const cell of row) {
+      for (const [k, cell] of row.entries()) {
+        if (prose.has(k)) continue;
         const ok = !cell.text || number.test(cell.text) || (cell.text.length <= rule.patterns.maxLabelLength && !sentence.test(cell.text));
         if (!ok) found.push({ ...at(cell), message: 'table cell must be a number or short label, not prose', field: 'cells' });
       }

@@ -26,7 +26,7 @@ function workspace(report) {
 }
 
 const ALLOWED_TAGS = new Set(['html', 'head', 'meta', 'title', 'style', 'body', 'main', 'h1', 'h2', 'h3', 'p', 'ul', 'ol', 'li', 'a', 'br', 'strong', 'code', 'q', 'span', 'div', 'table', 'caption', 'thead', 'tbody', 'tr', 'th', 'td', 'dl', 'dt', 'dd', 'figure', 'figcaption', 'svg', 'g', 'rect', 'text']);
-const ALLOWED_CLASSES = new Set(['meta', 'table-wrap', 'num', 'jump']);
+const ALLOWED_CLASSES = new Set(['meta', 'table-wrap', 'num', 'text', 'label', 'jump']);
 const metricPattern = new RegExp(rules.find((r) => r.id === 'DESIGN-005').patterns.metric, 'u');
 
 for (const name of ['perf', 'purchase', 'approval', 'flow']) {
@@ -96,8 +96,8 @@ test('a finding links to its action only when the action sits in another subsect
   assert.ok(!parsed.doc.sentences.some((s) => /^(조치|상세)/.test(s.text)), 'chip text is not prose');
   const wrongText = html.replace(/(<span>조치<\/span><a href="[^"]+">)[^<]+/, '$19-9. 없는 절');
   assert.ok((await structure(wrongText)).ids.includes('STRUCT-007'));
-  const noAction = html.replace(/<dl>[\s\S]*?<\/dl>/g, '');
-  assert.ok((await structure(noAction)).ids.includes('STRUCT-007'));
+  const unlinked = html.replace(/<span class="jump"><span>조치<\/span><a href="[^"]+">[^<]+<\/a><\/span>/, '');
+  assert.ok(!(await structure(unlinked)).ids.includes('STRUCT-007'), 'a finding without an action link is allowed');
 });
 
 test('a money effect is labelled 예상 절감 and other effects 예상 효과', () => {
@@ -142,6 +142,26 @@ test('a key metric holding a sentence or no key value fails DESIGN-005 and a pro
     assert.ok(result.diagnostics.some((d) => d.ruleId === ruleId), JSON.stringify(result.diagnostics));
     assert.deepEqual(result.outputs, []);
   }
+});
+
+test('a text column accepts sentence cells in the report and in the rendered html and markdown', async () => {
+  const report = bothFormats(fixture('perf'));
+  report.tables[0].columns[0].kind = 'text';
+  report.tables[0].rows[0].cells[0] = '이전 기간에는 처리 지연이 반복됐나요?';
+  const result = await buildReport(workspace(report));
+  assert.ok(!result.diagnostics.some((d) => d.ruleId === 'STRUCT-010'), JSON.stringify(result.diagnostics));
+  const html = readFileSync(result.outputs.find((f) => f.endsWith('.html')), 'utf8');
+  assert.match(html, /<td class="text">이전 기간에는 처리 지연이 반복됐나요\?<\/td>/);
+  const mixed = bothFormats(fixture('perf'));
+  mixed.tables[0].columns.push({ id: 'col-note', label: '비고', kind: 'text' });
+  for (const row of mixed.tables[0].rows) row.cells.push('처리 지연 원인은 아직 확인하지 않았나요?');
+  const mixedHtml = readFileSync((await buildReport(workspace(mixed))).outputs.find((f) => f.endsWith('.html')), 'utf8');
+  assert.match(mixedHtml, /<td class="label">이전 기간<\/td>/);
+  assert.doesNotMatch(html.replace(/<td class="text">[^<]*<\/td>/g, ''), /class="label"/);
+  const label = bothFormats(fixture('perf'));
+  label.tables[0].rows[0].cells[0] = '이전 기간에는 처리 지연이 반복됐나요?';
+  const failed = await buildReport(workspace(label));
+  assert.ok(failed.diagnostics.some((d) => d.ruleId === 'STRUCT-010'));
 });
 
 test('cli build exits 0 with one line and 2 without a baseline', () => {

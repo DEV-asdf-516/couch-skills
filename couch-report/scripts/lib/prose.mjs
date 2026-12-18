@@ -4,6 +4,7 @@ import { normalizeDisplay } from './text.mjs';
 
 const MASKED = new Set(['entity', 'link', 'quote']);
 const PLACEHOLDER = '\uFFFC';
+const TOKEN_LETTER = { metric: 'm', calculation: 'c', entity: 'e', link: 'l', quote: 'q' };
 const VALUE_TOKEN = /\{[mc]:[A-Za-z0-9_.-]+\}/;
 
 const UNLESS = {
@@ -25,9 +26,9 @@ export function proseSentences(report) {
   return sentenceFields(report).flatMap(({ pointer, role, text }) => {
     const nodes = parseSentence(text);
     if (!nodes.every(resolvable)) return [];
-    const display = projectSentence(nodes, report, shown)
-      .map((segment) => (MASKED.has(segment.kind) ? PLACEHOLDER : segment.text))
-      .join('');
+    const segments = projectSentence(nodes, report, shown);
+    const display = segments.map((segment) => (MASKED.has(segment.kind) ? PLACEHOLDER : segment.text)).join('');
+    const raw = segments.map((segment) => (segment.kind === 'text' ? segment.text.replace(/[{}]/g, '$&$&') : `{${TOKEN_LETTER[segment.kind]}:${segment.id}}`)).join('');
     const keys = pointer.split('/');
     return [
       {
@@ -35,7 +36,7 @@ export function proseSentences(report) {
         role,
         field: keys.findLast((k) => !/^\d+$/.test(k)),
         action: keys[1] === 'actions' ? report.actions[Number(keys[2])] : undefined,
-        raw: text,
+        raw,
         nodes,
         text: normalizeDisplay(display).text,
       },

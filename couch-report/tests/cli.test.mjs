@@ -66,7 +66,7 @@ test('more than 80 violations are cut at 80 lines with a remainder count', () =>
     report.findings.push({
       id: `f-extra-${i}`,
       kind: 'status',
-      claim: `{e:ent-batch} 상태 ${String.fromCharCode(0xac00 + i)}`,
+      claim: `{e:ent-batch} 상태 ${String.fromCharCode(0xac00 + i)}입니다`,
       conditions: [],
       certainty: 'observed',
       evidenceRefs: [],
@@ -79,7 +79,7 @@ test('more than 80 violations are cut at 80 lines with a remainder count', () =>
   assert.equal(run.lines.length, 83);
   assert.equal(run.lines.filter((line) => line.startsWith('file ')).length, 1);
   assert.equal(run.lines[0], `file ${path}`);
-  assert.ok(run.lines.slice(1, 81).every((line) => /^PROSE-011 \d+:\d+ /.test(line)));
+  assert.ok(run.lines.slice(1, 81).every((line) => /^PROSE-001 \d+:\d+ /.test(line)), run.lines.slice(1, 4).join('\n'));
   assert.ok(run.lines.every((line, i) => i === 0 || !line.includes(path)));
   assert.equal(run.lines[81], '... 5 more');
   assert.equal(run.lines[82], 'lint: FAIL errors=85 directives=0');

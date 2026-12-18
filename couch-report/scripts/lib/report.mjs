@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { diagramsOf } from './diagram.mjs';
+import { attachParticle } from './josa.mjs';
 import { diagnostic } from './rules.mjs';
 
 const schema = JSON.parse(readFileSync(new URL('../../schemas/report.schema.json', import.meta.url), 'utf8'));
@@ -193,6 +194,13 @@ export function sentenceFields(report) {
     add(`/actions/${i}/status`, 'status', a.status);
   });
   report.summaryRefs.forEach((s, i) => add(`/summaryRefs/${i}/summary`, 'summary', s.summary));
+  report.sections.forEach((section, i) =>
+    section.subsections.forEach((sub, j) =>
+      (sub.paragraphs ?? []).forEach((paragraph, k) =>
+        paragraph.forEach((sentence, n) => add(`/sections/${i}/subsections/${j}/paragraphs/${k}/${n}`, 'paragraph', sentence)),
+      ),
+    ),
+  );
   report.tables.forEach((t, i) =>
     t.rows.forEach((r, j) => r.cells.forEach((c, k) => add(`/tables/${i}/rows/${j}/cells/${k}`, 'cell', c))),
   );
@@ -277,6 +285,7 @@ export function referenceGraph(report) {
     report[collection].forEach((item, i) => declare(item.id, kind, `/${collection}/${i}`));
   }
   diagramsOf(report).forEach((d, i) => declare(d.id, 'diagram', `/diagrams/${i}`));
+  (report.images ?? []).forEach((img, i) => declare(img.id, 'image', `/images/${i}`));
   report.sections.forEach((s, i) => {
     declare(s.id, 'section', `/sections/${i}`);
     s.subsections.forEach((sub, j) => {
@@ -287,6 +296,7 @@ export function referenceGraph(report) {
       refList(`${p}/tableRefs`, sub.tableRefs, ['table']);
       refList(`${p}/chartRefs`, sub.chartRefs, ['chart']);
       refList(`${p}/diagramRefs`, sub.diagramRefs, ['diagram']);
+      refList(`${p}/imageRefs`, sub.imageRefs, ['image']);
     });
   });
 
@@ -336,8 +346,9 @@ export function referenceGraph(report) {
   diagramsOf(report).forEach((d, i) => {
     refList(`/diagrams/${i}/findingRefs`, d.findingRefs, ['finding']);
     refList(`/diagrams/${i}/actionRefs`, d.actionRefs, ['action']);
-    d.nodes.forEach((node, j) => ref(`/diagrams/${i}/nodes/${j}/entityRef`, node.entityRef, ['entity']));
+    (d.nodes ?? []).forEach((node, j) => ref(`/diagrams/${i}/nodes/${j}/entityRef`, node.entityRef, ['entity']));
   });
+  (report.images ?? []).forEach((img, i) => ref(`/images/${i}/sourceRef`, img.sourceRef, ['source']));
   report.quotes.forEach((q, i) => ref(`/quotes/${i}/sourceRef`, q.sourceRef, ['source']));
   report.directives.forEach((d, i) => refList(`/directives/${i}/refs`, d.refs, null));
   for (const { pointer, text } of sentenceFields(report)) {
@@ -364,7 +375,12 @@ export function protectedFacts(report) {
 
 export function projectSentence(nodes, report, calculationShown) {
   const find = (collection, id) => report[collection].find((item) => item.id === id);
-  return nodes.map((node) => {
+  const reading = (node, segment) => {
+    if (node.type === 'entity') return find('entities', node.id).reading ?? segment.text;
+    if (node.type === 'quote') return find('quotes', node.id)?.text ?? '';
+    return segment.text ?? '';
+  };
+  const segments = nodes.map((node) => {
     switch (node.type) {
       case 'text':
         return { kind: 'text', text: node.value };
@@ -381,5 +397,9 @@ export function projectSentence(nodes, report, calculationShown) {
       default:
         return { kind: 'quote', id: node.id, text: '￼' };
     }
+  });
+  return segments.map((segment, i) => {
+    if (segment.kind !== 'text' || i === 0 || nodes[i - 1].type === 'text') return segment;
+    return { ...segment, text: attachParticle(reading(nodes[i - 1], segments[i - 1]), segment.text) };
   });
 }

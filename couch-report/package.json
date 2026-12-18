@@ -16,6 +16,7 @@
     "css-tree": "3.2.1",
     "mdast-util-from-markdown": "2.1.0",
     "mdast-util-gfm-table": "2.0.1",
+    "mermaid": "13.0.0",
     "micromark-extension-gfm-table": "2.1.2",
     "parse5": "8.1.1",
     "playwright-core": "1.65.2"

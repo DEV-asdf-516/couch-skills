@@ -19,6 +19,7 @@
     "tables": { "type": "array", "items": { "$ref": "#/$defs/table" } },
     "charts": { "type": "array", "items": { "$ref": "#/$defs/chart" } },
     "diagrams": { "type": "array", "items": { "$ref": "#/$defs/diagram" } },
+    "images": { "type": "array", "items": { "$ref": "#/$defs/image" } },
     "quotes": { "type": "array", "items": { "$ref": "#/$defs/quote" } },
     "directives": { "type": "array", "items": { "$ref": "#/$defs/directive" } }
   },
@@ -83,6 +84,7 @@
         "id": { "$ref": "#/$defs/id" },
         "text": { "$ref": "#/$defs/text" },
         "kind": { "enum": ["name", "identifier"] },
+        "reading": { "type": "string", "pattern": "[가-힣]$" },
         "sourceRef": { "$ref": "#/$defs/id" },
         "locator": { "$ref": "#/$defs/text" }
       }
@@ -191,15 +193,17 @@
     "subsection": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "title", "findingRefs"],
+      "required": ["id", "title"],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "title": { "$ref": "#/$defs/text" },
+        "paragraphs": { "type": "array", "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/sentence" } } },
         "findingRefs": { "$ref": "#/$defs/refs" },
         "actionRef": { "$ref": "#/$defs/id" },
         "tableRefs": { "$ref": "#/$defs/refs" },
         "chartRefs": { "$ref": "#/$defs/refs" },
-        "diagramRefs": { "$ref": "#/$defs/refs" }
+        "diagramRefs": { "$ref": "#/$defs/refs" },
+        "imageRefs": { "$ref": "#/$defs/refs" }
       }
     },
     "section": {
@@ -238,7 +242,7 @@
             "properties": {
               "id": { "$ref": "#/$defs/id" },
               "label": { "$ref": "#/$defs/text" },
-              "kind": { "enum": ["label", "metric"] }
+              "kind": { "enum": ["label", "metric", "text"] }
             }
           }
         },
@@ -284,7 +288,33 @@
         "actionRefs": { "$ref": "#/$defs/refs" }
       }
     },
-    "diagram": {
+    "diagram": { "oneOf": [{ "$ref": "#/$defs/flowDiagram" }, { "$ref": "#/$defs/mermaidDiagram" }] },
+    "mermaidDiagram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "kind", "source"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "kind": { "const": "mermaid" },
+        "source": { "type": "string", "minLength": 1 },
+        "findingRefs": { "$ref": "#/$defs/refs" },
+        "actionRefs": { "$ref": "#/$defs/refs" }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "file", "alt"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "file": { "type": "string", "pattern": "\\.(png|jpe?g|gif|webp|svg)$" },
+        "alt": { "$ref": "#/$defs/text" },
+        "sourceRef": { "$ref": "#/$defs/id" }
+      }
+    },
+    "flowDiagram": {
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "title", "kind", "nodes", "edges"],

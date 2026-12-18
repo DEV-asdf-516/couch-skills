@@ -240,7 +240,7 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 - purpose: 본문 강조를 지정된 핵심 수치와 붙은 단위에만 씀.
 - applies to: report, metric, calculation, markdown, html
 - stage: static, severity: error, fixable: no
-- scope: 보고서 입력에서는 key로 지정한 수치의 원문이 수치와 단위만 담는지와 key 수치가 하나 이상 있는지 판정함. 문서에서는 본문의 strong, b, 굵게 표시가 수치와 단위만 담는지 판정함.
+- scope: 보고서 입력에서는 key로 지정한 수치의 원문이 수치와 단위만 담는지와 지표나 계산이 있을 때 key 수치가 하나 이상 있는지 판정함. 문서에서는 본문의 strong, b, 굵게 표시가 수치와 단위만 담는지 판정함.
 - exclusions: 제목, 표 헤더, 정의 목록 라벨과 조치 라벨의 굵기는 허용함.
 - fail: `"- 처리 시간 **크게 줄어든 상태**\n"` (markdown)
 - pass: `"- 처리 시간 **240ms** 감소\n"` (markdown)
@@ -413,12 +413,12 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 ## PROSE-011
 
 - principle: 현황과 조치의 연결 (action-link)
-- purpose: 현황과 원인 finding마다 그 finding을 대상으로 명시한 조치를 연결함.
+- purpose: 조치를 연결한 현황과 원인 finding은 그 조치의 findingRefs에도 이름이 올라 있어야 함. 조치가 없는 finding도 허용함.
 - applies to: report, finding, action
 - stage: static, severity: error, fixable: no
-- scope: actionRefs가 비었거나, 참조한 조치의 findingRefs에 해당 finding이 없거나, 조치의 findingRefs 또는 entityRefs가 빈 경우를 판정함. 조치 내용이 현황을 실제로 바꿀 수 있는지는 판정하지 않음.
+- scope: 참조한 조치의 findingRefs에 해당 finding이 없거나, 조치의 findingRefs 또는 entityRefs가 빈 경우를 판정함. actionRefs가 빈 finding은 허용함. 조치 내용이 현황을 실제로 바꿀 수 있는지는 판정하지 않음.
 - exclusions: 메타정보와 출처 목록에는 대응 조치를 요구하지 않음. 존재하지 않는 조치 참조는 STRUCT-013에서만 보고함.
-- fail: `{"set":{"/findings/0/actionRefs":[]}}` (report)
+- fail: `{"set":{"/actions/0/findingRefs":[]}}` (report)
 - pass: `{"set":{}}` (report)
 
 ## STRUCT-001
@@ -432,21 +432,10 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 - fail: `"# 처리 성능\n\n# 처리 시간\n"` (markdown)
 - pass: `"# 처리 성능 점검\n\n기간: 2026-10\n\n### 요약\n\n- 처리 시간 **25%** 감소\n\n### 권장 조치안\n\n1. 캐시 적용\\\n   예상 효과: 대기 시간 단축\\\n   상세: [1-1. 처리 시간](#t)\n\n## 1. 처리 성능\n\n<a id=\"t\"></a>\n### 1-1. 처리 시간\n\n- 처리 시간 **240ms** → 대응: [1-1. 처리 시간](#t)\n\n* **조치**: 캐시 적용\n* **예상 효과**: 대기 시간 단축\n* **현황**: 미적용\n"` (markdown)
 
-## STRUCT-002
-
-- principle: 정보 역할의 분리 (role-separation)
-- purpose: 기간 등의 메타정보를 제목 바로 아래 한 줄로 둠.
-- applies to: markdown, html
-- stage: static, severity: error, fixable: no
-- scope: H1 다음 블록이 메타 문단인지 판정함. 메타 내용의 정확성은 판정하지 않음.
-- exclusions: none
-- fail: `"# 처리 성능\n\n### 요약\n"` (markdown)
-- pass: `"# 처리 성능\n\n기간: 2026-10\n"` (markdown)
-
 ## STRUCT-003
 
 - principle: 정보 역할의 분리 (role-separation)
-- purpose: 제목과 메타 다음을 요약 H3와 불릿, 권장 조치안 H3와 번호 목록, 본문 순서로 구성함.
+- purpose: 제목과 메타 다음을 요약 H3와 불릿, 조치가 있을 때만 권장 조치안 H3와 번호 목록, 본문 순서로 구성함.
 - applies to: markdown, html
 - stage: static, severity: error, fixable: no
 - scope: 첫 H2 앞 블록의 종류와 순서를 판정함. 요약 문장의 품질은 문체 규칙에서 다룸.
@@ -476,21 +465,10 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 - fail: `"처리 시간이 크게 줄었음"` (sentence)
 - pass: `"처리 시간"` (sentence)
 
-## STRUCT-006
-
-- principle: 읽기 단위와 계층의 일치 (reading-unit)
-- purpose: 현황과 원인을 finding 불릿으로 씀.
-- applies to: markdown, html
-- stage: static, severity: error, fixable: no
-- scope: 본문 절 안의 일반 문단을 판정함. 불릿 내용의 원자성은 판정하지 않음.
-- exclusions: 메타 문단과 출처 절은 제외함.
-- fail: `"## 1. 처리 성능\n\n처리 시간이 늘어난 상태\n"` (markdown)
-- pass: `"## 1. 처리 성능\n\n- 처리 시간 증가\n"` (markdown)
-
 ## STRUCT-007
 
 - principle: 현황과 조치의 연결 (action-link)
-- purpose: 조치가 다른 하위 절에 있는 finding은 HTML의 조치 칩 또는 Markdown의 → 대응: N-M. 제목 링크로 그 하위 절을 가리키게 함. 조치가 같은 하위 절에 있으면 링크를 생략함.
+- purpose: 조치를 연결한 finding의 조치가 다른 하위 절에 있으면 HTML의 조치 칩 또는 Markdown의 → 대응: N-M. 제목 링크로 그 하위 절을 가리키게 함. 조치가 같은 하위 절에 있거나 조치가 없는 finding은 링크를 생략함.
 - applies to: report, finding, subsection, markdown, html
 - stage: static, severity: error, fixable: no
 - scope: finding이 참조한 조치가 어떤 하위 절의 actionRef도 아니거나 둘 이상의 하위 절에 배치된 경우를 판정함. 링크 문구와 번호는 렌더러가 절 ID와 순서에서 생성함.
@@ -526,7 +504,7 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 - purpose: 표를 수치 비교용 열로 구성하고 데이터 셀에 설명 문장을 넣지 않음.
 - applies to: report, table, markdown, html
 - stage: static, severity: error, fixable: no
-- scope: metric 열의 셀은 수치 또는 수치 참조 하나, label 열의 셀은 그 밖에 짧은 라벨만 허용하고 행의 셀 수와 열 수의 일치를 판정함.
+- scope: metric 열의 셀은 수치 또는 수치 참조 하나, label 열의 셀은 그 밖에 짧은 라벨만 허용하고 행의 셀 수와 열 수의 일치를 판정함. text 열의 셀은 문장을 허용함.
 - exclusions: 빈 셀은 값 없음으로 허용함. 고유명사 참조 하나로 된 셀은 라벨로 허용함.
 - fail: `{"set":{"/tables/0/rows/0/cells/0":"이전 기간에는 처리 지연이 반복되어 별도 점검 필요함."}}` (report)
 - pass: `{"set":{}}` (report)
