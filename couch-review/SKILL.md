@@ -31,7 +31,7 @@ claude-artifacts 도구를 처음 부르기 전에 `ToolSearch` 를 한 번만 �
    - `secret candidates: N (new M)` 아래의 새 후보만 본다. 실제 키·비밀번호·토큰이면 게시하지 말고 알린다. 가짜 값이면 게시 뒤 `S ack`.
    - `env files changed` 가 있으면 그 파일을 열어 값이 비었는지 본다.
 4. 출력된 `publish_files:` 줄 그대로 게시한다. 결과 version 으로 `S published <version>`. 충돌이면 응답의 live version 으로 다시 게시한다.
-5. 첫 게시: `publish_files`(icon `code`, title `<repo> 로컬 리뷰`)로 만들고, URL 을 `url.txt` 에, `{"slug": …}` 를 `artifact.json` 에 쓴 뒤 `S published <version>`. 페이지가 db 를 선언하는지 `db_list comments` 로 한 번 확인한다.
+5. 첫 게시: `publish_files`(icon `code`, title `<repo> 로컬 리뷰`)로 만들고, 이어서 `declare_capabilities` 로 `{"db": {}}` 를 선언한다(`base_version` 은 게시 결과의 version). 게시만으로는 db 가 생기지 않아 페이지가 코멘트를 저장하지 못한다. URL 을 `url.txt` 에, `{"slug": …}` 를 `artifact.json` 에 쓴 뒤 `S published <선언 결과 version>`. `db_list comments` 가 `not_declared` 를 돌려주지 않는지 한 번 확인한다.
 
 범위 페이지 첫 빌드는 `node <이 폴더>/scripts/build.mjs <repo> --scope <이름> -- <경로...>` 로 경로를 정한다(`paths.json` 에 남는다).
 

@@ -111,7 +111,7 @@ function build() {
   const artifact = readJson('artifact.json', null);
   const page = join(state, 'review.html');
   if (artifact === null) {
-    console.log(`publish_files (first): files=[{as:"index.html",path:"${page}"}] title icon=code; then sync.mjs published <version> after writing artifact.json slug`);
+    console.log(`publish_files (first): files=[{as:"index.html",path:"${page}"}] title icon=code; then declare_capabilities {"db":{}} base_version=<publish version>; then sync.mjs published <declare version> after writing artifact.json slug`);
     return;
   }
   console.log(`publish_files: slug=${artifact.slug} base_version=${artifact.version} files=[{as:"index.html",path:"${page}"}]`);
