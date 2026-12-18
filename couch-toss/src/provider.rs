@@ -29,7 +29,7 @@ pub enum Mode {
 pub struct Chat {
     pub url: String,
     pub project_name: String,
-    pub account_label: String,
+    pub account_label: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

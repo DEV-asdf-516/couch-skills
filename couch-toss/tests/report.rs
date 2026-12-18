@@ -170,7 +170,12 @@ impl Fixture {
             .write(&round_file(&run.run_id, 1), 1, 0, round)
             .unwrap();
 
-        let label = || Label::compare(Some("6.3 Astra Extra High".to_owned()), "6.3 Astra Extra High");
+        let label = || {
+            Label::compare(
+                Some("6.3 Astra Extra High".to_owned()),
+                "6.3 Astra Extra High",
+            )
+        };
         let send = SendRecord {
             run_id: run.run_id.clone(),
             request_id: "req-1".to_owned(),
@@ -184,6 +189,7 @@ impl Fixture {
             is_rejected: false,
             running_process: None,
             collected: None,
+            claimed_chat: None,
             reply: None,
             is_accepted: true,
         };

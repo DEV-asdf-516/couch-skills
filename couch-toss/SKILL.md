@@ -57,16 +57,17 @@ hooks:
 코드의 뜻은 `references/protocol.md` 에 있다. 코드와 사용자가 할 일을 전하고 멈춘다. 사용자가 원인을 해결했다고 하면 1부터 다시 한다.
 
 - `BLOCKED_SECRET`: 경로와 규칙을 전하고 묻는다. 사용자가 그 경로를 보내라고 하면 `couch-toss allow <경로> <sha256>` 을 실행한다. 값은 옮겨 적지 않는다.
-- `SEND_UNKNOWN`: 브라우저 세션이 끝났는지, ChatGPT 프로젝트에 `couch-toss <요청 ID>` 로 시작하는 메시지가 있는지 사용자에게 확인을 부탁한다. 있다고 하면 `couch-toss run <provider> --sent <요청 ID>`, 없다고 하면 `--not-sent <요청 ID>` 로 실행한다.
+- `SEND_UNKNOWN`: 브라우저 세션이 끝났는지, ChatGPT 프로젝트에 `couch-toss <요청 ID>` 로 시작하는 메시지가 있는지 사용자에게 확인을 부탁한다. 있다고 하면 `couch-toss run <provider> --sent <요청 ID>`, 없다고 하면 `--not-sent <요청 ID>` 로 실행한다. `--sent` 가 `CHAT_NOT_RECORDED` 로 끝나면 그 항목을 따른다.
+- `CHAT_NOT_RECORDED`: 메시지는 나갔지만 couch-toss 가 그 채팅을 기록하지 못해 답을 가져올 수 없다고 전한다. 브라우저 세션이 끝났는지 확인을 부탁하고, `couch-toss <요청 ID>` 메시지가 있는 채팅의 주소를 묻는다. 주소를 주면 `couch-toss run <provider> --sent <요청 ID> --chat <주소>` 로 그 채팅에서 답을 가져온다. 주소 대신 새 채팅에 다시 보내라고 하면 `couch-toss run <provider> --not-sent <요청 ID>` 로 실행한다. 앞서 나간 메시지는 그 채팅에 남는다.
 - `REPLY_NOT_COLLECTED`: ChatGPT 프로젝트에서 `couch-toss <요청 ID>` 메시지에 답이 끝났는지 사용자에게 확인을 부탁한다. 끝났다고 하면 `couch-toss run <provider> --sent <요청 ID>` 로 한 번 더 가져온다.
 - `max_reply_minutes`: 보고서에 `--sent <요청 ID>` 가 있으면 `REPLY_NOT_COLLECTED` 와 같이 한다.
 - `SESSION_RETIRED`, `BLOCKED_PERMISSION`: 메시지에 나온 세션을 `claude --resume <세션 ID>` 로 여는 방법을 알린다.
 
-사용자가 진행 상황을 물으면 `couch-toss status`, 멈추라고 하면 `couch-toss stop` 을 실행한다.
+사용자가 진행 상황을 물으면 `couch-toss status`, 멈추라고 하면 `couch-toss stop` 을 실행한다. 멈춘 리뷰를 버리고 새로 시작하라고 하면 `couch-toss stop --discard` 를 실행한다. 다음 `run` 은 새 리뷰를 시작한다.
 
 ## 하지 않는 것
 
-- `--accept-terms-risk`, `allow`, `--sent`, `--not-sent` 를 사용자의 말 없이 쓰지 않는다.
+- `--accept-terms-risk`, `allow`, `--sent`, `--not-sent`, `--chat`, `--discard` 를 사용자의 말 없이 쓰지 않는다.
 - ChatGPT 를 직접 열거나 메시지를 다시 보내지 않는다.
 - 리뷰를 통과시키려고 검사, 범위, 설정을 바꾸지 않는다.
 - 사용자가 시키지 않은 commit, push, 배포를 하지 않는다.

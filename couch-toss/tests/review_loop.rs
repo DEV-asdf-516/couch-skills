@@ -16,7 +16,7 @@ use couch_toss::protocol::{
     Severity, Verdict, Verification, VerificationMethod, VerificationStatus, WorkStatus,
 };
 use couch_toss::provider::{Chat, Delivery, Label, Labels, Message, Mode, Provider};
-use couch_toss::run::{Action, Parts, Step, advance, load_ledger, state_delivery};
+use couch_toss::run::{Action, Parts, Step, advance, load_ledger, state_delivery, state_sent_chat};
 use couch_toss::store::{
     self, EffectOutcome, JOURNAL_FILE, Journal, Mapping, Phase, Run, RunOutcome, Store, Stored,
     Workflow,
@@ -103,6 +103,7 @@ struct Scripted {
     artifacts: RefCell<Vec<Artifact>>,
     last_reply: RefCell<String>,
     collected: Cell<u32>,
+    unbound_init: Cell<bool>,
 }
 
 impl Provider for Scripted {
@@ -114,10 +115,10 @@ impl Provider for Scripted {
                 self.scripts.borrow_mut().pop_front()
             }
         };
-        let chat = message.chat.cloned().unwrap_or_else(|| Chat {
+        let chat = message.chat.cloned().map(observe).unwrap_or_else(|| Chat {
             url: format!("https://chatgpt.com/g/g-p-1/c/{}", message.request_id),
             project_name: "Reviews".to_owned(),
-            account_label: "Test Pro".to_owned(),
+            account_label: Some("Test Pro".to_owned()),
         });
         let mut delivery = Delivery {
             sent: EffectOutcome::Done,
@@ -129,6 +130,21 @@ impl Provider for Scripted {
         };
         let sent = self.sent.borrow();
         let document = &sent.last().unwrap().document;
+        let is_init = matches!(document, Document::SessionInit(_));
+        if message.mode == Mode::Send && is_init && self.unbound_init.get() {
+            let text = ready(document);
+            let path = message
+                .directory
+                .join(format!("{}-reply.txt", message.request_id));
+            fs::write(&path, &text).unwrap();
+            self.last_reply.replace(text);
+            return Delivery {
+                chat: None,
+                reply: Some(path),
+                problem: Some(Error::source("PROJECT_MISMATCH", "scripted")),
+                ..delivery
+            };
+        }
         let text = match script {
             None => ready(document),
             Some(Script::Answer(answer)) => self.answer(document, &answer),
@@ -291,6 +307,13 @@ fn ready(document: &Document) -> String {
     Document::SessionReady(ready).encode().unwrap()
 }
 
+fn observe(chat: Chat) -> Chat {
+    Chat {
+        account_label: chat.account_label.or(Some("Test Pro".to_owned())),
+        ..chat
+    }
+}
+
 fn labels() -> Labels {
     let label = || Label::compare(Some(LABEL.to_owned()), LABEL);
     Labels {
@@ -343,6 +366,7 @@ impl Fixture {
                 artifacts: RefCell::default(),
                 last_reply: RefCell::default(),
                 collected: Cell::new(0),
+                unbound_init: Cell::new(false),
             },
             config: Config {
                 version: 1,
@@ -1148,4 +1172,118 @@ fn the_run_command_prints_one_action_or_the_report() {
     let saved: PathBuf = fixture.workflow().directory().join("runs").join(&run);
     let saved = fs::read_to_string(saved.join("report.txt")).unwrap();
     assert_eq!(saved, report);
+}
+
+fn inits(fixture: &Fixture) -> usize {
+    let sent = fixture.provider.sent.borrow();
+    let inits = sent
+        .iter()
+        .filter(|one| matches!(one.document, Document::SessionInit(_)));
+    inits.count()
+}
+
+#[test]
+fn a_sent_first_message_without_a_recorded_chat_continues_in_the_chat_the_user_names() {
+    if !isolated(
+        "a_sent_first_message_without_a_recorded_chat_continues_in_the_chat_the_user_names",
+    ) {
+        return;
+    }
+    let fixture = Fixture::new();
+    fixture.start(&[]);
+    fixture.provider.unbound_init.set(true);
+    let (run, _) = fixture.drive(&[]);
+    assert_eq!(stop_code(&run), (RunOutcome::Blocked, "PROJECT_MISMATCH"));
+    fixture.provider.unbound_init.set(false);
+    let (again, _) = fixture.drive(&[]);
+    assert_eq!(
+        stop_code(&again),
+        (RunOutcome::Blocked, "CHAT_NOT_RECORDED")
+    );
+    assert_eq!(again.run_id, run.run_id);
+    let init = fixture.workflow().journal().unwrap().value.entries[0]
+        .id
+        .clone();
+    let error = state_delivery(fixture.workflow(), 1, &init, true).unwrap_err();
+    assert_eq!(error.code, "CHAT_NOT_RECORDED");
+    assert!(
+        error.message.contains(&format!("--sent {init} --chat")),
+        "{error}"
+    );
+
+    let named = "https://chatgpt.com/g/g-p-1/c/named";
+    state_sent_chat(fixture.workflow(), 1, &init, named).unwrap();
+    let (done, _) = fixture.drive(&[Script::Replay, approve(&[])]);
+    assert_eq!(done.outcome, Some(RunOutcome::Completed));
+    assert_eq!(done.run_id, run.run_id);
+    assert_eq!(fixture.chat(), named);
+    assert_eq!(inits(&fixture), 1);
+    assert_eq!(fixture.provider.collected.get(), 1);
+    let sent = fixture.provider.sent.borrow();
+    assert_eq!(sent.last().unwrap().chat.as_deref(), Some(named));
+}
+
+#[test]
+fn a_discarded_run_lets_the_next_run_start_a_new_review() {
+    if !isolated("a_discarded_run_lets_the_next_run_start_a_new_review") {
+        return;
+    }
+    let code = |fixture: &Fixture, arguments: &[&str]| {
+        let output = fixture.command(arguments, &Value::Null);
+        assert!(!output.status.success());
+        stderr(&output).split(':').next().unwrap().to_owned()
+    };
+    let discard = |fixture: &Fixture| {
+        assert_eq!(code(fixture, &["stop"]), "error[RUN_NOT_FOUND]");
+        let report = fixture.succeed(&["stop", "--discard"], &Value::Null);
+        assert!(report.starts_with("결과: DISCARDED\n"), "{report}");
+        assert!(report.contains("DISCARDED_BY_USER"), "{report}");
+        assert_eq!(
+            code(fixture, &["stop", "--discard"]),
+            "error[RUN_NOT_FOUND]"
+        );
+    };
+
+    let fixture = Fixture::new();
+    fixture.start(&[]);
+    fixture.provider.unbound_init.set(true);
+    let (first, _) = fixture.drive(&[]);
+    assert_eq!(stop_code(&first), (RunOutcome::Blocked, "PROJECT_MISMATCH"));
+    fixture.provider.unbound_init.set(false);
+    let (first, _) = fixture.drive(&[]);
+    assert_eq!(
+        stop_code(&first),
+        (RunOutcome::Blocked, "CHAT_NOT_RECORDED")
+    );
+    discard(&fixture);
+    let next = fixture.start(&[]);
+    assert_ne!(next.run_id, first.run_id);
+    let (done, _) = fixture.drive(&[approve(&[])]);
+    assert_eq!(
+        (&done.run_id, done.outcome),
+        (&next.run_id, Some(RunOutcome::Completed))
+    );
+    assert_eq!(inits(&fixture), 2);
+    let chat = fixture.chat();
+    let sends = fixture.sends();
+
+    let unknown = Script::Outcome(EffectOutcome::Unknown, Some("SEND_UNKNOWN"));
+    assert_ne!(fixture.start(&[]).run_id, done.run_id);
+    let (blocked, _) = fixture.drive(&[unknown.clone(), unknown]);
+    assert_eq!(stop_code(&blocked), (RunOutcome::Blocked, "SEND_UNKNOWN"));
+    discard(&fixture);
+    fixture.start(&[]);
+    let (done, _) = fixture.drive(&[approve(&[])]);
+    assert_eq!(done.outcome, Some(RunOutcome::Completed));
+    assert_eq!(fixture.chat(), chat);
+    assert_eq!((fixture.sends(), inits(&fixture)), (sends + 2, 2));
+
+    fixture.start(&[]);
+    let (running, _) = fixture.drive(&[Script::Running]);
+    assert_eq!(stop_code(&running), (RunOutcome::Blocked, "SEND_UNKNOWN"));
+    let output = fixture.command(&["stop", "--discard"], &Value::Null);
+    assert!(stderr(&output).contains("4711"), "{}", stderr(&output));
+    let request_id = running.request_id.unwrap();
+    state_delivery(fixture.workflow(), 1, &request_id, false).unwrap();
+    discard(&fixture);
 }

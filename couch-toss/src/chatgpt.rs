@@ -182,7 +182,7 @@ impl ChatGpt {
             "project_url": self.project_url,
             "project_name": self.project_name,
             "chat_url": message.chat.map(|chat| &chat.url),
-            "account_label": message.chat.map(|chat| &chat.account_label),
+            "account_label": message.chat.and_then(|chat| chat.account_label.as_ref()),
             "model_label": labels["model_label"],
             "effort_label": labels["effort_label"],
             "composer_label": labels["composer_label"],
@@ -331,12 +331,16 @@ impl ChatGpt {
             && !account.trim().is_empty()
             && message.chat.is_none_or(|chat| {
                 let known = pattern(CHAT_URL).captures(&chat.url);
-                chat.account_label == account && known.is_some_and(|known| known[2] == observed[2])
+                let is_account = chat
+                    .account_label
+                    .as_deref()
+                    .is_none_or(|known| known == account);
+                is_account && known.is_some_and(|known| known[2] == observed[2])
             });
         is_expected.then(|| Chat {
             url: url.to_owned(),
             project_name: self.project_name.clone(),
-            account_label: account.to_owned(),
+            account_label: Some(account.to_owned()),
         })
     }
 }
@@ -536,6 +540,14 @@ fn quoted(path: &str) -> String {
         true => path.to_owned(),
         false => format!("'{}'", path.replace('\'', r"'\''")),
     }
+}
+
+pub fn is_project_chat(project_url: &str, url: &str) -> bool {
+    let pattern = |pattern| Regex::new(pattern).expect("the pattern is valid");
+    let chat = pattern(CHAT_URL).captures(url);
+    let project = pattern(PROJECT_ID).captures(project_url);
+    chat.zip(project)
+        .is_some_and(|(chat, project)| chat[1] == project[1])
 }
 
 fn unknown() -> Delivery {

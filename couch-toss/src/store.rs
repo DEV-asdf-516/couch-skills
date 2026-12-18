@@ -230,6 +230,7 @@ pub enum RunOutcome {
     Paused,
     Failed,
     LimitReached,
+    Discarded,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,6 +276,8 @@ pub struct SendRecord {
     pub collected: Option<EffectOutcome>,
     pub reply: Option<String>,
     pub is_accepted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claimed_chat: Option<String>,
 }
 
 impl Rotation {
@@ -360,7 +363,7 @@ impl Run {
         ended_at.is_some_and(|ended_at| unix_time().saturating_sub(ended_at) > MATERIAL_SECONDS)
     }
 
-    fn can_continue(&self) -> bool {
+    pub fn can_continue(&self) -> bool {
         matches!(
             self.outcome,
             Some(RunOutcome::Blocked | RunOutcome::Paused | RunOutcome::LimitReached)

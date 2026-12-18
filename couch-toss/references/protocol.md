@@ -63,6 +63,7 @@ Only the reviewer closes a finding. `APPROVE` is valid only when no finding is o
 | `COMPLETED` | approved, and every completion condition is met | new review in the same chat |
 | `BLOCKED` | a cause outside the review has to be solved | continues |
 | `PAUSED` | stopped with `stop` | continues |
+| `DISCARDED` | ended with `stop --discard`; its open requests no longer block later runs | starts a new run |
 | `LIMIT_REACHED` | a limit of the configuration is reached; the report names it | continues |
 | `FAILED` | the model selection could not be verified, the stored state is unreadable, or the reviewer did not confirm the rules | new review |
 
@@ -114,6 +115,8 @@ Errors go to stderr as `error[CODE]: text`. A stopped run shows the same code in
 | --- | --- |
 | `BLOCKED_SECRET` | outgoing material matches a secret or personal data rule, or is binary; change it or approve the named path and hash with `allow`. A file that the reviewer asked for is refused with this code instead, and the run goes on |
 | `SEND_UNKNOWN` | it is not known whether the message was sent, or its browser session may still run; check the chat, then use `run chatgpt --sent` or `--not-sent` with the request ID |
+| `CHAT_NOT_RECORDED` | the message was sent, but its chat was not recorded, so its reply cannot be collected; `--sent` alone is refused with this code. `run chatgpt --sent <request ID> --chat <address>` collects the reply from the chat at that address and records the chat only when the browser session finds the request there. `run chatgpt --not-sent` with the request ID sends it again in a new chat; the earlier message stays in its chat |
+| `CHAT_RECORDED`, `INVALID_CHAT` | `--chat` is given although the chat is already recorded, or is not the address of a chat in the configured project |
 | `DELIVERY_KNOWN`, `REQUEST_NOT_FOUND` | `--sent` or `--not-sent` names a request that is not open |
 | `BLOCKED_TRANSPORT` | Claude in Chrome is not connected, ChatGPT asks for a login or a human check, shows a limit notice, or its page has changed |
 | `PROJECT_MISMATCH` | project, chat or account is not the configured or recorded one |

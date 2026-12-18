@@ -29,7 +29,7 @@ pub enum Command {
     #[command(about = "Print the report of the latest run")]
     Status,
     #[command(about = "Pause the open run; the next run command continues it")]
-    Stop,
+    Stop(StopOptions),
     #[command(about = "Approve one blocked path with one content hash for transfer")]
     Allow(AllowOptions),
     #[command(
@@ -91,9 +91,25 @@ pub struct RunOptions {
     #[arg(
         long,
         value_name = "REQUEST",
-        help = "The user did not find this SEND_UNKNOWN request in ChatGPT and its browser session has ended"
+        help = "The user did not find this SEND_UNKNOWN request in ChatGPT, or wants this CHAT_NOT_RECORDED request sent again in a new chat, and its browser session has ended"
     )]
     pub not_sent: Option<String>,
+    #[arg(
+        long,
+        value_name = "URL",
+        requires = "sent",
+        help = "Address of the chat that holds the --sent request, when CHAT_NOT_RECORDED says its chat was not recorded"
+    )]
+    pub chat: Option<String>,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct StopOptions {
+    #[arg(
+        long,
+        help = "End the open or resumable run for good; the next run command starts a new run"
+    )]
+    pub discard: bool,
 }
 
 #[derive(Debug, Clone, Args)]

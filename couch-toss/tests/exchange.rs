@@ -14,8 +14,8 @@ use couch_toss::outbound::Approvals;
 use couch_toss::protocol::Message as Document;
 use couch_toss::protocol::{Expected, SessionReady};
 use couch_toss::provider::{Chat, Delivery, Label, Labels, Message, Mode, Provider};
-use couch_toss::run::state_delivery;
-use couch_toss::store::{EffectOutcome, Mapping, Store, Workflow, mapping_file};
+use couch_toss::run::{state_delivery, state_sent_chat};
+use couch_toss::store::{EffectOutcome, Mapping, Run, Store, Workflow, mapping_file, run_file};
 use support::Workspace;
 
 const REQUIRED: &str = "6.3 Astra Extra High";
@@ -24,6 +24,7 @@ const PROJECT: &str = "https://chatgpt.com/g/g-p-1/project";
 #[derive(Clone)]
 enum Step {
     Reply([Option<&'static str>; 3]),
+    Unbound,
     Outcome(EffectOutcome, Option<&'static str>),
     Blocked(&'static str),
     Running,
@@ -54,10 +55,10 @@ impl Provider for Scripted {
             mode: message.mode,
             chat: message.chat.map(|chat| chat.url.clone()),
         });
-        let chat = Some(message.chat.cloned().unwrap_or_else(|| Chat {
+        let chat = Some(message.chat.cloned().map(observe).unwrap_or_else(|| Chat {
             url: format!("https://chatgpt.com/g/g-p-1/c/{}", message.request_id),
             project_name: "Reviews".to_owned(),
-            account_label: "Test Pro".to_owned(),
+            account_label: Some("Test Pro".to_owned()),
         }));
         let problem = |code| Error::source(code, "scripted");
         let step = self.steps.borrow_mut().pop_front().unwrap();
@@ -79,21 +80,33 @@ impl Provider for Scripted {
                 labels: labels([Some(before_send), None, None]),
                 ..Delivery::failed(EffectOutcome::NotDone, problem("BLOCKED_TRANSPORT"))
             },
-            Step::Reply(texts) => {
+            Step::Reply(_) | Step::Unbound => {
                 let path = message
                     .directory
                     .join(format!("{}-reply.txt", message.request_id));
                 fs::write(&path, reply(message.request_id)).unwrap();
+                let is_bound = !matches!(step, Step::Unbound);
+                let texts = match step {
+                    Step::Reply(texts) => texts,
+                    _ => [Some(REQUIRED); 3],
+                };
                 Delivery {
                     sent: EffectOutcome::Done,
-                    chat,
+                    chat: chat.filter(|_| is_bound),
                     labels: labels(texts),
                     reply: Some(path),
-                    problem: None,
+                    problem: (!is_bound).then(|| problem("PROJECT_MISMATCH")),
                     running_process: None,
                 }
             }
         }
+    }
+}
+
+fn observe(chat: Chat) -> Chat {
+    Chat {
+        account_label: chat.account_label.or(Some("Test Pro".to_owned())),
+        ..chat
     }
 }
 
@@ -239,6 +252,27 @@ impl Fixture {
     fn chat_url(&self) -> Option<String> {
         let mapping = self.workflow.read::<Mapping>(&mapping_file("chatgpt"));
         mapping.unwrap().map(|mapping| mapping.value.chat_url)
+    }
+
+    fn record_run(&self) {
+        let store = Store::open(&self.workspace.repository()).unwrap();
+        let admission = store.admit(&self.workflow, "chatgpt", 1).unwrap();
+        let run = Run {
+            run_id: "run-1".to_owned(),
+            ..admission.run.value
+        };
+        self.workflow.write(&run_file("run-1"), 1, 0, run).unwrap();
+    }
+
+    fn outcome(&self, request_id: &str) -> Option<EffectOutcome> {
+        let journal = self.workflow.journal().unwrap().value;
+        let entry = journal.entries.iter().find(|entry| entry.id == request_id);
+        entry.and_then(|entry| entry.outcome)
+    }
+
+    fn new_chats(&self) -> usize {
+        let calls = self.provider.calls.borrow();
+        calls.iter().filter(|call| call.chat.is_none()).count()
     }
 }
 
@@ -431,10 +465,106 @@ fn an_unknown_first_message_creates_no_second_chat() {
     assert_eq!(code(fixture.init("req-init", &[UNKNOWN])), "SEND_UNKNOWN");
     assert_eq!(code(fixture.init("req-other", &[])), "SEND_UNKNOWN");
     record_outcome(&fixture.workflow, 1, "req-init", EffectOutcome::Done).unwrap();
-    assert_eq!(code(fixture.init("req-init", &[])), "SEND_UNKNOWN");
+    assert_eq!(code(fixture.init("req-init", &[])), "CHAT_NOT_RECORDED");
     record_outcome(&fixture.workflow, 1, "req-init", EffectOutcome::NotDone).unwrap();
     fixture.init("req-init", &[VERIFIED]).unwrap();
     assert!(fixture.chat_url().is_some());
+}
+
+#[test]
+fn a_first_message_without_a_recorded_chat_is_sent_again_only_on_the_users_word() {
+    for first in [Step::Unbound, UNKNOWN] {
+        let fixture = Fixture::new();
+        fixture.record_run();
+        let is_unbound = matches!(first, Step::Unbound);
+        let (stopped, waiting, outcome) = match is_unbound {
+            true => ("PROJECT_MISMATCH", "CHAT_NOT_RECORDED", EffectOutcome::Done),
+            false => ("SEND_UNKNOWN", "SEND_UNKNOWN", EffectOutcome::Unknown),
+        };
+        assert_eq!(code(fixture.init("req-init", &[first])), stopped);
+        assert!(fixture.chat_url().is_none());
+        for _ in 0..2 {
+            assert_eq!(code(fixture.init("req-init", &[])), waiting);
+        }
+        assert_eq!(code(fixture.review("req-review-1", "text", &[])), waiting);
+
+        let error = state_delivery(&fixture.workflow, 1, "req-init", true).unwrap_err();
+        assert_eq!(error.code, "CHAT_NOT_RECORDED");
+        assert!(error.message.contains("--not-sent req-init"), "{error}");
+        assert_eq!(fixture.outcome("req-init"), Some(outcome));
+        assert_eq!(fixture.calls().len(), 1);
+
+        state_delivery(&fixture.workflow, 1, "req-init", false).unwrap();
+        assert!(matches!(
+            fixture.init("req-init", &[VERIFIED]),
+            Ok(Reply::Ready(_))
+        ));
+        assert!(fixture.chat_url().is_some());
+        let modes: Vec<_> = fixture.calls().into_iter().map(|call| call.1).collect();
+        assert_eq!(modes, [Mode::Send, Mode::Send]);
+        assert_eq!(fixture.new_chats(), 2);
+        fixture.review("req-review-1", "text", &[VERIFIED]).unwrap();
+        assert_eq!(fixture.new_chats(), 2);
+    }
+}
+
+#[test]
+fn a_first_message_without_a_recorded_chat_is_collected_from_the_chat_the_user_names() {
+    let named = "https://chatgpt.com/g/g-p-1/c/named";
+    let corrected = "https://chatgpt.com/g/g-p-1/c/corrected";
+    for first in [Step::Unbound, UNKNOWN] {
+        let fixture = Fixture::new();
+        fixture.record_run();
+        assert!(fixture.init("req-init", &[first]).is_err());
+        assert!(fixture.chat_url().is_none());
+
+        state_sent_chat(&fixture.workflow, 1, "req-init", named).unwrap();
+        assert_eq!(fixture.outcome("req-init"), Some(EffectOutcome::Done));
+        assert!(fixture.chat_url().is_none());
+        let result = fixture.init("req-init", &[Step::Unbound]);
+        assert_eq!(code(result), "PROJECT_MISMATCH");
+        assert!(fixture.chat_url().is_none());
+        assert_eq!(code(fixture.init("req-init", &[])), "REPLY_NOT_COLLECTED");
+
+        state_sent_chat(&fixture.workflow, 1, "req-init", corrected).unwrap();
+        assert!(matches!(
+            fixture.init("req-init", &[VERIFIED]),
+            Ok(Reply::Ready(_))
+        ));
+        assert_eq!(fixture.chat_url().as_deref(), Some(corrected));
+        fixture.review("req-review-1", "text", &[VERIFIED]).unwrap();
+
+        let calls = fixture.provider.calls.borrow();
+        let calls: Vec<_> = calls
+            .iter()
+            .map(|call| (call.mode, call.chat.as_deref()))
+            .collect();
+        let expected = [
+            (Mode::Send, None),
+            (Mode::Collect, Some(named)),
+            (Mode::Collect, Some(corrected)),
+            (Mode::Send, Some(corrected)),
+        ];
+        assert_eq!(calls, expected);
+        let error = state_sent_chat(&fixture.workflow, 1, "req-init", named).unwrap_err();
+        assert_eq!(error.code, "CHAT_RECORDED");
+    }
+}
+
+#[test]
+fn an_unknown_review_in_a_recorded_chat_is_collected_after_the_users_word() {
+    let fixture = Fixture::ready();
+    fixture.record_run();
+    assert_eq!(
+        code(fixture.review("req-review-1", "text", &[UNKNOWN, UNKNOWN])),
+        "SEND_UNKNOWN"
+    );
+    state_delivery(&fixture.workflow, 1, "req-review-1", true).unwrap();
+    assert_eq!(fixture.outcome("req-review-1"), Some(EffectOutcome::Done));
+    fixture.review("req-review-1", "text", &[VERIFIED]).unwrap();
+    let modes: Vec<_> = fixture.calls().into_iter().map(|call| call.1).collect();
+    assert_eq!(modes, [Mode::Send, Mode::Collect, Mode::Collect]);
+    fixture.assert_single_sends();
 }
 
 #[test]

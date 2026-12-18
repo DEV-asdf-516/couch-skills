@@ -8,10 +8,10 @@ use clap::error::ErrorKind;
 use couch_handover::cli::usage_error;
 use couch_handover::model::Error;
 use couch_handover::output;
-use couch_toss::chatgpt::ChatGpt;
+use couch_toss::chatgpt::{self, ChatGpt};
 use couch_toss::cli::{
     AllowOptions, CheckOptions, ClipCommand, Command, Options, Provider, ResolveOptions,
-    RunOptions, ScopeOptions, SetupOptions, TurnsOptions,
+    RunOptions, ScopeOptions, SetupOptions, StopOptions, TurnsOptions,
 };
 use couch_toss::outbound::{APPROVALS_FILE, Approvals};
 use couch_toss::protocol::CheckStatus;
@@ -48,7 +48,7 @@ fn main() -> ExitCode {
         Command::Resolve(options) => resolve(options),
         Command::Turns(options) => turns(options),
         Command::Status => status(),
-        Command::Stop => stop(),
+        Command::Stop(options) => stop(options),
         Command::Allow(options) => allow(options),
         Command::Clip(command) => clip(command),
         Command::Hook => hook(),
@@ -210,8 +210,20 @@ fn run(options: &RunOptions) -> Result<(), Error> {
         .admit(&work.workflow, provider.name(), work.generation)?;
     let statement = options.sent.as_deref().map(|id| (id, true));
     let statement = statement.or(options.not_sent.as_deref().map(|id| (id, false)));
-    if let Some((request_id, was_sent)) = statement {
-        run::state_delivery(&work.workflow, work.generation, request_id, was_sent)?;
+    match (statement, &options.chat) {
+        (Some((request_id, true)), Some(chat)) => {
+            if !chatgpt::is_project_chat(&config.project_url, chat) {
+                return Err(Error::usage(
+                    "INVALID_CHAT",
+                    "--chat is not the address of a chat in the configured ChatGPT project",
+                ));
+            }
+            run::state_sent_chat(&work.workflow, work.generation, request_id, chat)?;
+        }
+        (Some((request_id, was_sent)), _) => {
+            run::state_delivery(&work.workflow, work.generation, request_id, was_sent)?;
+        }
+        (None, _) => {}
     }
     let parts = Parts {
         workflow: &work.workflow,
@@ -276,19 +288,23 @@ fn status() -> Result<(), Error> {
     output::write_stdout(report::render(&workflow, &run)?.as_bytes())
 }
 
-fn stop() -> Result<(), Error> {
+fn stop(options: &StopOptions) -> Result<(), Error> {
     let (workflow, mut run) = latest_run()?;
+    let generation = workflow.owner()?.generation;
+    if options.discard {
+        let run = run::discard(&workflow, generation, &run.run_id)?;
+        return output::write_stdout(report::render(&workflow, &run)?.as_bytes());
+    }
     if run.outcome.is_some() {
         return Err(Error::selection(
             "RUN_NOT_FOUND",
-            "the workflow has no open run",
+            "the workflow has no open run; stop --discard ends a resumable run so that the next run command starts a new one",
         ));
     }
     let reason = StopReason {
         code: "STOPPED_BY_USER".to_owned(),
         message: "the run was stopped on request".to_owned(),
     };
-    let generation = workflow.owner()?.generation;
     run::end(
         &workflow,
         generation,

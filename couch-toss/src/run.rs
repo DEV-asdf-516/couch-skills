@@ -13,7 +13,10 @@ use crate::context::{self, Reviewed};
 use crate::continuation::{continuation_path, verify};
 use crate::entry::{classify, rows_until_call};
 use crate::evidence::{CheckResult, Manifest, Package, Submission, check_file};
-use crate::exchange::{Channel, Outgoing, Reply, exchange, is_session_ready, record_outcome};
+use crate::exchange::{
+    Channel, Outgoing, Reply, chat_not_recorded, exchange, is_discarded, is_session_ready,
+    record_outcome,
+};
 use crate::ledger::{DueFinding, Ledger, LedgerFinding};
 use crate::occupancy::{self, Level, Observation, Source, Validity, observe};
 use crate::outbound::{APPROVALS_FILE, Approvals, sha256};
@@ -159,6 +162,47 @@ pub fn end(
     run.stop = stop;
     run.ended_at = Some(store::unix_time());
     save(workflow, generation, run)?;
+    write_report(workflow, generation, run)
+}
+
+pub fn discard(workflow: &Workflow, generation: u64, run_id: &str) -> Result<Run, Error> {
+    let Stored {
+        version,
+        value: mut run,
+    } = stored_run(workflow, run_id)?;
+    if run.outcome.is_some() && !run.can_continue() {
+        return Err(Error::selection(
+            "RUN_NOT_FOUND",
+            "the workflow has no open or resumable run",
+        ));
+    }
+    let journal = workflow.journal()?.value;
+    let sends = journal.entries.iter();
+    for entry in sends.filter(|entry| entry.effect == Effect::Send && entry.run_id == run_id) {
+        let record = workflow.read::<SendRecord>(&store::send_file(&entry.id))?;
+        if let Some(process) = record.and_then(|record| record.value.running_process) {
+            return Err(Error::source(
+                "SEND_UNKNOWN",
+                format!(
+                    "the browser session of {id} did not end; its process {process} may still run; once it has ended, run again with --sent {id} or --not-sent {id}, then discard the run",
+                    id = entry.id
+                ),
+            ));
+        }
+    }
+    run.outcome = Some(RunOutcome::Discarded);
+    run.stop = Some(StopReason {
+        code: "DISCARDED_BY_USER".to_owned(),
+        message: "the run was discarded on request; the next run command starts a new run"
+            .to_owned(),
+    });
+    run.ended_at = Some(store::unix_time());
+    workflow.write(&store::run_file(run_id), generation, version, run.clone())?;
+    write_report(workflow, generation, &run)?;
+    Ok(run)
+}
+
+fn write_report(workflow: &Workflow, generation: u64, run: &Run) -> Result<(), Error> {
     let report = report::render(workflow, run)?;
     let file = run_path(&run.run_id, REPORT_FILE);
     let previous = workflow.read_text(&file)?;
@@ -191,12 +235,44 @@ pub fn state_delivery(
     request_id: &str,
     was_sent: bool,
 ) -> Result<(), Error> {
+    state(workflow, generation, request_id, was_sent, None)
+}
+
+pub fn state_sent_chat(
+    workflow: &Workflow,
+    generation: u64,
+    request_id: &str,
+    chat_url: &str,
+) -> Result<(), Error> {
+    state(workflow, generation, request_id, true, Some(chat_url))
+}
+
+fn state(
+    workflow: &Workflow,
+    generation: u64,
+    request_id: &str,
+    was_sent: bool,
+    chat_url: Option<&str>,
+) -> Result<(), Error> {
     let journal = workflow.journal()?.value;
     let entry = find_send(&journal.entries, request_id).ok_or_else(|| {
         Error::selection("REQUEST_NOT_FOUND", "the journal holds no such request")
     })?;
     let file = store::send_file(request_id);
     let record = workflow.read::<SendRecord>(&file)?;
+    let is_chat_recorded = || -> Result<bool, Error> {
+        let run = stored_run(workflow, &entry.run_id)?.value;
+        let mapping = store::mapping_file(&run.provider);
+        Ok(workflow.read::<Mapping>(&mapping)?.is_some())
+    };
+    if chat_url.is_some() && is_chat_recorded()? {
+        return Err(Error::selection(
+            "CHAT_RECORDED",
+            "the chat of this workflow is already recorded; run again without --chat",
+        ));
+    }
+    let claimed_chat =
+        |value: &SendRecord| chat_url.map(str::to_owned).or(value.claimed_chat.clone());
     if was_sent
         && entry.outcome == Some(EffectOutcome::Done)
         && let Some(Stored { version, value }) = &record
@@ -206,6 +282,7 @@ pub fn state_delivery(
         let rearmed = SendRecord {
             running_process: None,
             collected: None,
+            claimed_chat: claimed_chat(value),
             ..value.clone()
         };
         workflow.write(&file, generation, *version, rearmed)?;
@@ -213,11 +290,7 @@ pub fn state_delivery(
     }
     let is_open = match entry.outcome {
         None | Some(EffectOutcome::Unknown) => true,
-        Some(EffectOutcome::Done) => {
-            let run = stored_run(workflow, &entry.run_id)?.value;
-            let mapping = store::mapping_file(&run.provider);
-            workflow.read::<Mapping>(&mapping)?.is_none()
-        }
+        Some(EffectOutcome::Done) => !is_chat_recorded()?,
         Some(EffectOutcome::NotDone) => false,
     };
     if !is_open {
@@ -226,12 +299,21 @@ pub fn state_delivery(
             "it is already known whether this request was sent",
         ));
     }
+    if was_sent && chat_url.is_none() && !is_chat_recorded()? {
+        return Err(chat_not_recorded(request_id));
+    }
     if let Some(Stored { version, value }) = record {
         let ended = SendRecord {
             running_process: None,
+            claimed_chat: claimed_chat(&value),
             ..value
         };
         workflow.write(&file, generation, version, ended)?;
+    } else if chat_url.is_some() {
+        return Err(Error::source(
+            "STATE_UNREADABLE",
+            "the send record is missing",
+        ));
     }
     let outcome = match was_sent {
         true => EffectOutcome::Done,
@@ -975,11 +1057,13 @@ impl Parts<'_> {
                     && mapping.value.project_name == self.config.project_name
             });
         let journal = self.workflow.journal()?.value;
-        let has_unknown = journal
-            .entries
-            .iter()
-            .filter(|entry| entry.effect == Effect::Send)
-            .any(|entry| matches!(entry.outcome, None | Some(EffectOutcome::Unknown)));
+        let mut has_unknown = false;
+        for entry in journal.entries.iter().filter(|entry| {
+            entry.effect == Effect::Send
+                && matches!(entry.outcome, None | Some(EffectOutcome::Unknown))
+        }) {
+            has_unknown |= !is_discarded(self.workflow, &entry.run_id)?;
+        }
 
         let conditions = [
             (Unmet::Approval, is_approved),

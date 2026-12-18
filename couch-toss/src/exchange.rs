@@ -11,11 +11,13 @@ use crate::protocol::{
 };
 use crate::provider::{Chat, Delivery, Labels, Message, Mode, Provider};
 use crate::store::{
-    self, Effect, EffectOutcome, JOURNAL_FILE, JournalEntry, Mapping, SendRecord, Workflow,
+    self, Effect, EffectOutcome, JOURNAL_FILE, JournalEntry, Mapping, Run, RunOutcome, SendRecord,
+    Workflow,
 };
 
 const MODEL_NOT_VERIFIED: &str = "MODEL_NOT_VERIFIED";
 const SEND_UNKNOWN: &str = "SEND_UNKNOWN";
+const CHAT_NOT_RECORDED: &str = "CHAT_NOT_RECORDED";
 
 const REVIEW_RULES: &str = r#"You are the code reviewer of one workflow. These rules apply to every message in this chat.
 
@@ -189,6 +191,7 @@ impl Channel<'_> {
                 collected: None,
                 reply: None,
                 is_accepted: false,
+                claimed_chat: None,
             },
             |stored| stored.value,
         );
@@ -243,8 +246,18 @@ impl Channel<'_> {
             }
             .into());
         }
-        let Some(chat) = chat else {
-            return Err(send_unknown(request_id).into());
+        let claimed = record.claimed_chat.as_ref().map(|url| Chat {
+            url: url.clone(),
+            project_name: self.project_name.to_owned(),
+            account_label: None,
+        });
+        let is_claimed = chat.is_none() && claimed.is_some();
+        let Some(chat) = chat.or(claimed) else {
+            return Err(match sent {
+                EffectOutcome::Done => chat_not_recorded(request_id),
+                _ => send_unknown(request_id),
+            }
+            .into());
         };
         record.collected = Some(sent);
         self.write_record(&record)?;
@@ -261,6 +274,12 @@ impl Channel<'_> {
             sent = EffectOutcome::Done;
         }
         record_outcome(self.workflow, self.generation, request_id, sent)?;
+        if is_claimed
+            && delivery.problem.is_none()
+            && let Some(observed) = &delivery.chat
+        {
+            self.bind(observed)?;
+        }
         self.record_delivery(&delivery, &mut record, Mode::Collect)?;
         self.check_running_process(expected.run_id)?;
         if sent == EffectOutcome::Unknown {
@@ -386,14 +405,23 @@ impl Channel<'_> {
         chat: Option<&Chat>,
         is_session_init: bool,
     ) -> Result<(), Error> {
-        let mut sends = entries.iter().filter(|entry| entry.effect == Effect::Send);
-        let is_open = |entry: &&JournalEntry| match entry.outcome {
+        let is_open = |entry: &JournalEntry| match entry.outcome {
             None | Some(EffectOutcome::Unknown) => true,
             Some(EffectOutcome::Done) => chat.is_none(),
             Some(EffectOutcome::NotDone) => false,
         };
-        if let Some(open) = sends.find(is_open) {
-            return Err(send_unknown(&open.id));
+        let mut open = None;
+        for entry in entries.iter().filter(|entry| entry.effect == Effect::Send) {
+            if is_open(entry) && !is_discarded(self.workflow, &entry.run_id)? {
+                open = Some(entry);
+                break;
+            }
+        }
+        if let Some(open) = open {
+            return Err(match open.outcome {
+                Some(EffectOutcome::Done) => chat_not_recorded(&open.id),
+                _ => send_unknown(&open.id),
+            });
         }
         if !is_session_init && !is_session_ready(self.workflow)? {
             return Err(Error::selection(
@@ -419,11 +447,17 @@ impl Channel<'_> {
         Ok(Some(Chat {
             url: mapping.chat_url,
             project_name: mapping.project_name,
-            account_label: mapping.account_label,
+            account_label: Some(mapping.account_label),
         }))
     }
 
     fn bind(&self, chat: &Chat) -> Result<(), Error> {
+        let account_label = chat.account_label.clone().ok_or_else(|| {
+            Error::source(
+                "PROJECT_MISMATCH",
+                "the account of the chat could not be read",
+            )
+        })?;
         let record = self
             .workflow
             .read::<store::WorkflowRecord>(store::WORKFLOW_FILE)?;
@@ -435,7 +469,7 @@ impl Channel<'_> {
             provider: self.provider_name.to_owned(),
             project_url: self.project_url.to_owned(),
             project_name: chat.project_name.clone(),
-            account_label: chat.account_label.clone(),
+            account_label,
             chat_url: chat.url.clone(),
             created_at: store::unix_time(),
         };
@@ -513,6 +547,11 @@ impl Channel<'_> {
     }
 }
 
+pub fn is_discarded(workflow: &Workflow, run_id: &str) -> Result<bool, Error> {
+    let run = workflow.read::<Run>(&store::run_file(run_id))?;
+    Ok(run.is_some_and(|run| run.value.outcome == Some(RunOutcome::Discarded)))
+}
+
 fn sends(workflow: &Workflow) -> Result<Vec<SendRecord>, Error> {
     let mut sends = Vec::new();
     for entry in workflow.journal()?.value.entries {
@@ -545,6 +584,15 @@ fn send_unknown(request_id: &str) -> Error {
     Error::source(
         SEND_UNKNOWN,
         format!("it is not known whether {request_id} was sent, or its chat is not known"),
+    )
+}
+
+pub fn chat_not_recorded(request_id: &str) -> Error {
+    Error::source(
+        CHAT_NOT_RECORDED,
+        format!(
+            "{request_id} was sent, but its chat was not recorded, so its reply cannot be collected; once its browser session has ended, run again with --sent {request_id} --chat <address of that chat> to collect it there, or with --not-sent {request_id} to send it again in a new chat"
+        ),
     )
 }
 

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use couch_toss::chatgpt::ChatGpt;
+use couch_toss::chatgpt::{ChatGpt, is_project_chat};
 use couch_toss::provider::{Chat, Delivery, Message, Mode, Provider};
 use couch_toss::store::EffectOutcome;
 use serde_json::{Value, json};
@@ -87,7 +87,7 @@ fn chat() -> Chat {
     Chat {
         url: CHAT.to_owned(),
         project_name: "Reviews".to_owned(),
-        account_label: "Test Pro".to_owned(),
+        account_label: Some("Test Pro".to_owned()),
     }
 }
 
@@ -224,12 +224,11 @@ fn the_session_gets_the_contract_of_the_agent_file() {
     assert_eq!(input["model_label"], "GPT-6.3 Astra");
     assert_eq!(input["composer_label"], "6.3 Astra Extra High");
     assert_eq!(input["wait_minutes"], 60);
-    assert!(
-        input["message"]
-            .as_str()
-            .unwrap()
-            .starts_with("couch-toss req-1")
-    );
+    let message = input["message"].as_str().unwrap();
+    let draft_prefix = input["draft_prefix"].as_str().unwrap();
+    assert!(message.starts_with("couch-toss req-1"));
+    assert!(message.starts_with(draft_prefix));
+    assert!("couch-toss run-1: follow the attached request".starts_with(draft_prefix));
     let files = input["files"].as_array().unwrap();
     let staged = |index: usize| {
         let file = Path::new(files[index].as_str().unwrap());
@@ -500,4 +499,42 @@ fn a_missing_connection_is_a_blocked_transport_without_a_send() {
         (delivery.sent, problem(&delivery)),
         (EffectOutcome::NotDone, "BLOCKED_TRANSPORT")
     );
+}
+
+#[test]
+fn a_chat_named_by_the_user_is_opened_without_an_account_and_kept_only_when_the_page_shows_it() {
+    assert!(is_project_chat(PROJECT, CHAT));
+    for other in [
+        "https://chatgpt.com/c/6b1b-c8b5",
+        "https://chatgpt.com/g/g-p-fedcba9876543210-reviews/c/6b1b-c8b5",
+        "https://example.com/g/g-p-0123456789abcdef/c/6b1b-c8b5",
+        "chatgpt.com/g/g-p-0123456789abcdef/c/6b1b-c8b5",
+    ] {
+        assert!(!is_project_chat(PROJECT, other), "{other}");
+    }
+    let Some(path) = isolated(
+        "a_chat_named_by_the_user_is_opened_without_an_account_and_kept_only_when_the_page_shows_it",
+    ) else {
+        return;
+    };
+    let named = Chat {
+        account_label: None,
+        ..chat()
+    };
+    let delivery = deliver(&path, &events(result(&[])), Some(&named), Mode::Collect);
+    let input: Value = serde_json::from_str(&arguments(&path)[1]).unwrap();
+    assert_eq!(
+        (&input["chat_url"], &input["account_label"]),
+        (&json!(CHAT), &Value::Null)
+    );
+    assert_eq!(delivery.chat, Some(chat()));
+    for url in [
+        CHAT.replace("6b1b", "7c2c"),
+        "https://chatgpt.com/c/6b1b-c8b5".to_owned(),
+    ] {
+        let changed = result(&[("chat_url", json!(url))]);
+        let delivery = deliver(&path, &events(changed), Some(&named), Mode::Collect);
+        assert_eq!(problem(&delivery), "PROJECT_MISMATCH", "{url}");
+        assert_eq!(delivery.chat, None);
+    }
 }
