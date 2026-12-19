@@ -1460,7 +1460,6 @@ fn fingerprint(manifest: &Manifest, ledger: &Ledger) -> String {
                 finding.issue,
                 finding.fix,
                 finding.work_status,
-                finding.evidence,
             ])
         })
         .collect();

@@ -67,7 +67,7 @@ Only the reviewer closes a finding. `APPROVE` is valid only when no finding is o
 | `LIMIT_REACHED` | a limit of the configuration is reached; the report names it | continues |
 | `FAILED` | the model selection could not be verified, the stored state is unreadable, or the reviewer did not confirm the rules | new review |
 
-A stopped run can be continued at any age. Its patches, logs and handover files can be removed after 30 days; the next round then sends the full patch again. The counters of the run are kept, so after `LIMIT_REACHED` the limit usually has to be raised first.
+A stopped run can be continued at any age. While it is stopped, the session that started the workflow may confirm its scope again even after a rotation, for example to add a path that a `BLOCKED` finding names. Its patches, logs and handover files can be removed after 30 days; the next round then sends the full patch again. The counters of the run are kept, so after `LIMIT_REACHED` the limit usually has to be raised first.
 
 ## Limits
 
@@ -76,7 +76,7 @@ A run has no limit on review rounds and none on total time; it continues until n
 | Key | Default | Counts |
 | --- | --- | --- |
 | `max_context_requests` | 5 | answers to `NEED_CONTEXT` in one review round |
-| `max_no_progress_rounds` | 2 | review rounds without progress, and, counted apart, turns in a row in which a supervised session leaves the due work undone. A turn that changes what is due starts its count again at 0 |
+| `max_no_progress_rounds` | 2 | review rounds without progress (the same snapshot and the same open findings with the same work status; new evidence text alone is no progress), and, counted apart, turns in a row in which a supervised session leaves the due work undone. A turn that changes what is due starts its count again at 0 |
 | `max_format_corrections` | 2 | repeated requests after an invalid reply in one review round |
 | `max_rotations` | 10 | session rotations |
 | `max_reply_minutes` | 60 | wait for one reply |
@@ -149,6 +149,6 @@ Errors go to stderr as `error[CODE]: text`. A stopped run shows the same code in
 | `BLOCKED_HANDOVER` | the session could not be exported, or its required state does not fit the first input |
 | `ROTATION_BLOCKED` | no new session took over; the text names the reason and the current session keeps the work |
 | `RECOVERY_REQUIRED` | a process of a work session has not ended; end it and run again |
-| `BLOCKED_PERMISSION` | the new session may not make a call; allow it or open the session |
+| `BLOCKED_PERMISSION` | the new session may not make a call; allow it or open the session. A call that a hook refused with its reason does not stop the run: the session gets the reason and can do the work another way |
 | `STALE_GENERATION`, `STALE_VERSION` | the state changed in the meantime; run again |
 | `STATE_UNREADABLE`, `LOCK_FAILED` | a file in `.git/couch-toss` cannot be read or locked |

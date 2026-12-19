@@ -820,7 +820,7 @@ fn each_limit_ends_the_run_with_its_counter() {
     assert_eq!(run.outcome, None);
     let sends = fixture.sends();
 
-    fixture.resolve(&run, "R01", "DISPUTED", "근거");
+    fixture.resolve(&run, "R01", "DISPUTED", "근거, 2차 판정과 같다");
     let (run, action) = fixture.drive(&[]);
     assert!(matches!(action, Some(Action::VerifyFindings { .. })));
     assert_eq!((run.no_progress_rounds, run.round), (1, 2));

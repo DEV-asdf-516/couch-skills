@@ -61,6 +61,7 @@ hooks:
 - `CHAT_NOT_RECORDED`: 메시지는 나갔지만 couch-toss 가 그 채팅을 기록하지 못해 답을 가져올 수 없다고 전한다. 브라우저 세션이 끝났는지 확인을 부탁하고, `couch-toss <요청 ID>` 메시지가 있는 채팅의 주소를 묻는다. 주소를 주면 `couch-toss run <provider> --sent <요청 ID> --chat <주소>` 로 그 채팅에서 답을 가져온다. 주소 대신 새 채팅에 다시 보내라고 하면 `couch-toss run <provider> --not-sent <요청 ID>` 로 실행한다. 앞서 나간 메시지는 그 채팅에 남는다.
 - `REPLY_NOT_COLLECTED`: ChatGPT 프로젝트에서 `couch-toss <요청 ID>` 메시지에 답이 끝났는지 사용자에게 확인을 부탁한다. 끝났다고 하면 `couch-toss run <provider> --sent <요청 ID>` 로 한 번 더 가져온다.
 - `max_reply_minutes`: 보고서에 `--sent <요청 ID>` 가 있으면 `REPLY_NOT_COLLECTED` 와 같이 한다.
+- 잔여 지적이 `BLOCKED` 이고 그 근거가 범위 밖 경로 때문이라고 하면, 확정된 범위 JSON 에 그 경로만 더해 `couch-toss scope --confirm --run <run>` 으로 다시 확정하고 1부터 다시 한다. 멈춘 리뷰라면 세션이 교체된 뒤에도 이 대화가 확정할 수 있다.
 - `SESSION_RETIRED`, `BLOCKED_PERMISSION`: 메시지에 나온 세션을 `claude --resume <세션 ID>` 로 여는 방법을 알린다.
 
 사용자가 진행 상황을 물으면 `couch-toss status`, 멈추라고 하면 `couch-toss stop` 을 실행한다. 멈춘 리뷰를 버리고 새로 시작하라고 하면 `couch-toss stop --discard` 를 실행한다. 다음 `run` 은 새 리뷰를 시작한다.

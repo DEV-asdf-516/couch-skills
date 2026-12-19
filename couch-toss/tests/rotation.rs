@@ -423,6 +423,14 @@ impl Script {
             return self.kill_supervisor();
         }
         let mut denials = Vec::new();
+        if let Some(refusal) = step["refused"].as_str() {
+            let input = json!({"command": DENIED});
+            denials
+                .push(json!({"tool_name": "Bash", "tool_use_id": "toolu_3", "tool_input": input}));
+            emit(&json!({"type": "user", "message": {"content": [{
+                "type": "tool_result", "tool_use_id": "toolu_3", "is_error": true, "content": refusal,
+            }]}}));
+        }
         if step["deny"] == true {
             let input = json!({"command": DENIED});
             denials
@@ -1283,6 +1291,75 @@ fn the_configuration_file_stays_left_out_after_a_rotation() {
             .join(format!("runs/{run}/rounds/{number}"));
         let patch = fs::read_to_string(directory.join(&manifest.artifacts[0].file)).unwrap();
         assert!(patch.contains("code.txt") && !patch.contains("config.yml"));
+    }
+}
+
+#[test]
+fn the_root_session_widens_the_scope_only_while_the_run_is_stopped() {
+    let fixture = Fixture::new();
+    let late = json!({"nothing": true, "late_kill": true, "late_tokens": FULL});
+    fixture.queue("work", &[late, json!({"deny": true})]);
+    let output = fixture.run_with_tasks(json!([]));
+    assert!(!output.status.success());
+    assert_ne!(fixture.owner().0, "a");
+    let run = fixture.guarded.latest_run().run_id;
+    let scope = json!({"goal": "검토", "criteria": ["정확성"], "paths": ["."], "checks": []});
+    let input = fixture.workspace().path("scope.json");
+    fs::write(&input, scope.to_string()).unwrap();
+    let confirm = || {
+        fixture
+            .workspace()
+            .command(env!("CARGO_BIN_EXE_couch-toss"))
+            .env("CLAUDE_CODE_SESSION_ID", "a")
+            .args(["scope", "--confirm", "--run", &run])
+            .stdin(File::open(&input).unwrap())
+            .output()
+            .unwrap()
+    };
+    let open = confirm();
+    assert!(!open.status.success());
+    assert!(
+        stderr(&open).contains("SESSION_RETIRED"),
+        "{}",
+        stderr(&open)
+    );
+
+    fixture.run();
+    assert_eq!(fixture.guarded.stop_code(), "BLOCKED_PERMISSION");
+    let stopped = confirm();
+    assert!(stopped.status.success(), "{}", stderr(&stopped));
+    let workflow = fixture.guarded.workflow();
+    let file = format!("runs/{run}/scope.json");
+    let stored = workflow.read::<Value>(&file).unwrap().unwrap().value;
+    assert_eq!(stored["paths"], json!(["."]));
+    assert_eq!(stored["leaves_out_config"], json!(false));
+}
+
+#[test]
+fn a_call_a_hook_refused_with_its_reason_leaves_the_work_to_the_session() {
+    const HOOK: &str = "PreToolUse:Bash hook error: [.claude/hooks/guard.sh]: blocked: ask the user before deleting files";
+    const PERMISSION: &str =
+        "Claude requested permissions to use Bash, but you haven't granted it yet.";
+    let fixture = Fixture::new();
+    fixture.queue("work", &[json!({"refused": HOOK})]);
+    fixture.queue("reviews", &[approve(&[])]);
+    let report = fixture.run();
+    assert!(report.contains("결과: COMPLETED"), "{report}");
+
+    for step in [
+        json!({"refused": PERMISSION}),
+        json!({"refused": HOOK, "deny": true}),
+    ] {
+        let fixture = Fixture::new();
+        fixture.queue("work", &[step]);
+        let report = fixture.run();
+        assert_eq!(
+            fixture.guarded.stop_code(),
+            "BLOCKED_PERMISSION",
+            "{report}"
+        );
+        assert!(report.contains(DENIED), "{report}");
+        assert_eq!(fixture.seen("turns").len(), 1);
     }
 }
 

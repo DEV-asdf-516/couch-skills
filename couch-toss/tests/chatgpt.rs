@@ -147,7 +147,7 @@ fn the_session_gets_the_contract_of_the_agent_file() {
     assert_eq!(first[0], "-p");
     assert_eq!(first[2], "--chrome");
     assert_eq!(value("--model"), "claude-haiku-5-5");
-    assert_eq!(value("--effort"), "medium");
+    assert_eq!(value("--effort"), "xhigh");
     assert_eq!(value("--agent"), "couch-toss-browser");
     assert_eq!(value("--output-format"), "stream-json");
     assert!(first.contains(&"--verbose".to_owned()));

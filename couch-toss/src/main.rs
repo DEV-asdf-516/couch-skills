@@ -116,15 +116,36 @@ impl Work {
         })
     }
 
-    fn open_run(&self, run_id: &str) -> Result<Run, Error> {
-        let not_found = || Error::selection("RUN_NOT_FOUND", "the workflow has no such open run");
-        if run_id.contains(['/', '.']) {
-            return Err(not_found());
+    fn supervise(run_id: &str) -> Result<Self, Error> {
+        let session = current_session()?;
+        let store = Store::open(Path::new("."))?;
+        let workflow = known_workflow(&store, &session)?;
+        let record = workflow.read::<WorkflowRecord>(WORKFLOW_FILE)?;
+        let is_root = record.is_some_and(|stored| stored.value.root_session == session);
+        let is_stopped = stored_run(&workflow, run_id)?.is_some_and(|run| run.can_continue());
+        if !(is_root && is_stopped) {
+            return Self::of(store, workflow, &session);
         }
-        let run = self.workflow.read::<Run>(&store::run_file(run_id))?;
-        run.map(|run| run.value)
+        let generation = workflow.owner()?.generation;
+        Ok(Self {
+            store,
+            workflow,
+            generation,
+        })
+    }
+
+    fn open_run(&self, run_id: &str) -> Result<Run, Error> {
+        stored_run(&self.workflow, run_id)?
             .filter(|run| run.outcome.is_none())
-            .ok_or_else(not_found)
+            .ok_or_else(run_not_found)
+    }
+
+    fn scoped_run_directory(&self, run_id: &str) -> Result<PathBuf, Error> {
+        stored_run(&self.workflow, run_id)?
+            .filter(|run| run.outcome.is_none() || run.can_continue())
+            .ok_or_else(run_not_found)?;
+        let path = self.workflow.directory().join(store::run_file(run_id));
+        Ok(path.with_file_name(""))
     }
 
     fn run_directory(&self, run_id: &str) -> Result<PathBuf, Error> {
@@ -148,6 +169,18 @@ fn current_session() -> Result<String, Error> {
             "CLAUDE_CODE_SESSION_ID does not name a session",
         )
     })
+}
+
+fn run_not_found() -> Error {
+    Error::selection("RUN_NOT_FOUND", "the workflow has no such open run")
+}
+
+fn stored_run(workflow: &Workflow, run_id: &str) -> Result<Option<Run>, Error> {
+    if run_id.contains(['/', '.']) {
+        return Err(run_not_found());
+    }
+    let run = workflow.read::<Run>(&store::run_file(run_id))?;
+    Ok(run.map(|run| run.value))
 }
 
 fn known_workflow(store: &Store, session: &str) -> Result<Workflow, Error> {
@@ -316,14 +349,12 @@ fn stop(options: &StopOptions) -> Result<(), Error> {
 }
 
 fn scope(options: &ScopeOptions) -> Result<(), Error> {
-    let work = Work::open()?;
-    work.run_directory(&options.run)?;
+    let work = Work::supervise(&options.run)?;
+    work.scoped_run_directory(&options.run)?;
     let root = work.store.root();
     let record = work.workflow.read::<WorkflowRecord>(WORKFLOW_FILE)?;
-    let session = current_session()?;
-    let leaves_out_config = record.is_some_and(|Stored { value, .. }| {
-        value.entry == Some(Entry::Empty) && value.root_session == session
-    });
+    let leaves_out_config =
+        record.is_some_and(|Stored { value, .. }| value.entry == Some(Entry::Empty));
     if !options.confirm {
         let base = snapshot::find_base(root, options.base.as_deref())?;
         let changed = snapshot::changed_paths(root, &base, leaves_out_config)?;

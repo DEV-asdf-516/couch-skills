@@ -20,6 +20,7 @@ use crate::run::Action;
 use crate::store::{self, OCCUPANCY_FILE, SessionRecord, Store, Workflow};
 
 const EVENTS_FILE: &str = "turn.jsonl";
+const HOOK_REFUSAL: &str = "PreToolUse:";
 const HEADER: &str = "couch-toss-turn";
 const SETTINGS_FILE: &str = "session-settings.json";
 
@@ -39,7 +40,7 @@ pub struct Turn {
     output: File,
     unread: Vec<u8>,
     events: Vec<Map<String, Value>>,
-    refused_for_rotation: HashSet<String>,
+    refused_by_hook: HashSet<String>,
     denials: Vec<Value>,
 }
 
@@ -165,7 +166,7 @@ impl WorkSession {
             output,
             unread: Vec::new(),
             events: Vec::new(),
-            refused_for_rotation: HashSet::new(),
+            refused_by_hook: HashSet::new(),
             denials: Vec::new(),
         })
     }
@@ -185,7 +186,7 @@ pub fn turn(
         }
         sleep(POLL_INTERVAL);
     }
-    let refused = &turn.refused_for_rotation;
+    let refused = &turn.refused_by_hook;
     let is_denied = |denial: &&Value| {
         let call = denial["tool_use_id"].as_str();
         call.is_none_or(|call| !refused.contains(call))
@@ -253,11 +254,14 @@ impl Turn {
                     .get("message")
                     .and_then(|one| one["content"].as_array());
                 for block in blocks.into_iter().flatten() {
+                    let content = block["content"].to_string();
+                    let is_refused_by_hook = content.contains(ROTATION_NOTICE)
+                        || content.contains(HOOK_REFUSAL) && content.contains(" hook error: ");
                     if block["type"] == "tool_result"
-                        && block["content"].to_string().contains(ROTATION_NOTICE)
+                        && is_refused_by_hook
                         && let Some(call) = block["tool_use_id"].as_str()
                     {
-                        self.refused_for_rotation.insert(call.to_owned());
+                        self.refused_by_hook.insert(call.to_owned());
                     }
                 }
             }
