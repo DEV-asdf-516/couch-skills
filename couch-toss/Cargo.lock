@@ -128,7 +128,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "couch-handover"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "regex",
@@ -143,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "couch-toss"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "clap",
  "couch-handover",

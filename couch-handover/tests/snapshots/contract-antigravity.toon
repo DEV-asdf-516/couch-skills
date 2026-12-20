@@ -1,5 +1,5 @@
 schema_version: 1
-exporter_version: 0.1.1
+exporter_version: 0.1.2
 toon_spec_version: "4.4"
 provider: antigravity
 root_session_id: w-main
