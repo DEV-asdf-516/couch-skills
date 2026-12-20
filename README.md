@@ -6,7 +6,7 @@ Claude Code에서 쓰는 개인 스킬 모음입니다. 폰으로 하는 코드 
 
 | 스킬 | 하는 일 | 필요한 것 |
 | --- | --- | --- |
-| [couch-review](couch-review/SKILL.md) | 커밋 전 변경을 비공개 claude.ai 페이지로 올립니다. 폰에서 줄마다 코멘트를 남기면 Claude가 코드에 반영하고 같은 URL로 다시 올립니다. | Node.js, Git, claude.ai Artifact 도구 |
+| [couch-review](couch-review/SKILL.md) | 커밋 전 변경을 비공개 claude.ai 페이지로 올립니다. 폰에서 줄마다 코멘트를 남기고 반영을 요청하면 코드를 고쳐 같은 URL로 다시 올립니다. | Node.js, Git, claude.ai Artifact 도구 |
 | [couch-report](couch-report/SKILL.md) | `report.json`에 적은 내용을 검사한 뒤 HTML이나 Markdown 보고서로 내보냅니다. 수치와 조건이 바뀌었는지, 화면이 제대로 그려지는지도 검사합니다. | Node.js 24 이상, npm, 렌더 검사용 Chromium |
 | [couch-prose](couch-prose/SKILL.md) | 메일, 메신저, 공지, PR 설명에 쓸 한국어 글을 쓰고, 어색한 표현이 남았는지 검사합니다. | Node.js |
 | [couch-handover](couch-handover/README.md) | Claude Code, Codex, Antigravity의 로컬 대화 기록을 파일 하나로, 또는 토큰 수에 맞춰 여러 파일로 나누어 내보냅니다. 다른 LLM 세션에 첨부해 대화를 이어 갈 수 있습니다. | macOS 또는 Linux |
@@ -107,19 +107,12 @@ node couch-report/scripts/cli.mjs doctor
 
 마지막 줄에 `doctor: ok`가 나오면 준비가 끝난 것입니다. `missing` 줄이 나오면 함께 출력된 명령을 실행합니다.
 
-### couch-handover
+### couch-handover, couch-toss
 
-Rust가 필요합니다.
+둘 다 Rust가 필요합니다. 쓸 스킬의 명령만 실행합니다.
 
 ```bash
 cargo install --locked --path couch-handover
-```
-
-### couch-toss
-
-Rust가 필요합니다.
-
-```bash
 cargo install --locked --path couch-toss
 ```
 
@@ -146,7 +139,8 @@ node ~/.claude/skills/couch-prose/check.mjs notice.md
 ~/.claude/skills/couch-handover/bin/couch-handover list
 ```
 
-`couch-prose`는 걸린 줄에 걸린 표현만 적고, 규칙 설명은 그 아래에 규칙마다 한 번 적습니다. `couch-handover list`는 최근 20개 세션만 보여 주고 나머지 개수를 마지막 줄에 적습니다. 전부 보려면 `--all`, 개수를 정하려면 `--limit <N>`을 붙입니다.
+- `check.mjs`는 규칙에 걸린 줄 번호와 표현을 출력하고, 그 아래에 규칙 설명을 붙입니다.
+- `couch-handover list`는 최근 20개 세션과 나머지 개수를 보여 줍니다. 전부 보려면 `--all`, 개수를 정하려면 `--limit <N>`을 붙입니다.
 
 ## 공유하기 전에
 
@@ -171,7 +165,7 @@ cargo test --locked --manifest-path couch-toss/Cargo.toml
 
 ### 토큰 감사
 
-토큰 사용 감사 결과는 [docs/token-audit.md](docs/token-audit.md)에, 변경 전후 비교는 [docs/token-benchmark.md](docs/token-benchmark.md)에, 완료 기준별 판정은 [docs/token-acceptance.md](docs/token-acceptance.md)에 있습니다. 세 계측 도구는 네트워크와 LLM을 호출하지 않습니다.
+토큰 사용 감사 결과는 [docs/token-audit.md](docs/token-audit.md)에, 변경 전후 비교는 [docs/token-benchmark.md](docs/token-benchmark.md)에, 완료 기준별 판정은 [docs/token-acceptance.md](docs/token-acceptance.md)에 있습니다. 아래 계측 도구는 네트워크와 LLM을 호출하지 않습니다.
 
 ```bash
 node tools/token-audit/scan-logs.mjs --since 2026-12-01
@@ -179,7 +173,11 @@ node tools/token-audit/scan-toss.mjs
 node tools/token-audit/bench.mjs --base <변경 전 트리> --head . --repeat 3
 ```
 
-`scan-logs.mjs`는 `~/.claude/projects`의 로컬 세션 로그를 스킬별로 집계하고 숫자만 출력합니다. `scan-toss.mjs`는 couch-toss 브라우저 자식을 설정과 첫 요청의 캐시 상태로 나누고, VERIFY_FINDINGS 턴의 원장 읽기와 요청 수를 셉니다. `bench.mjs`는 합성 입력으로 두 트리의 CLI 입출력 크기, 호출 수, 결과 동등성, 실행 시간을 비교합니다. couch-handover와 couch-toss까지 비교하는 전체 명령은 [docs/token-benchmark.md](docs/token-benchmark.md)에 있습니다.
+- `scan-logs.mjs`는 `~/.claude/projects`의 로컬 세션 로그를 스킬별로 집계하고 숫자만 출력합니다.
+- `scan-toss.mjs`는 couch-toss 브라우저 자식을 설정과 첫 요청의 캐시 상태로 나누고, VERIFY_FINDINGS 턴의 원장 읽기와 요청 수를 셉니다.
+- `bench.mjs`는 합성 입력으로 두 트리의 CLI 입출력 크기, 호출 수, 결과 동등성, 실행 시간을 비교합니다.
+
+couch-handover와 couch-toss까지 비교하는 전체 명령은 [docs/token-benchmark.md](docs/token-benchmark.md)에 있습니다.
 
 ### 배포
 
@@ -204,11 +202,22 @@ done; done
 npm trust list couch-toss-darwin-arm64
 ```
 
-플랫폼은 `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`입니다. couch-toss를 처음 배포하거나 플랫폼을 추가할 때처럼 npm에 아직 없는 패키지는 첫 버전을 직접 올려야 합니다. Actions에서 release 워크플로를 수동 실행하면 배포 없이 바이너리만 빌드합니다. 이 바이너리를 내려받아 `npm/platform-package.mjs`로 패키지 폴더를 만들고 `npm publish`로 올립니다.
-
-publish 작업이 실패하면 Actions에서 실패한 작업만 다시 실행합니다. 방금 올라간 버전은 1~3분 뒤에야 `npm view`에 잡힙니다. 그 전에 다시 실행하면 건너뛰기 검사가 그 버전을 못 보고 다시 올리려다 403으로 멈춥니다. `npm view <패키지>@<버전> version`으로 올라간 버전이 모두 보이는지 확인한 뒤 다시 실행합니다.
+#### 버전 올리기
 
 couch-handover나 couch-toss 코드를 고쳤으면 그 스킬의 `Cargo.toml` 버전과 `package.json`에서 그 스킬의 `optionalDependencies` 버전을 함께 올립니다. couch-toss 바이너리에는 couch-handover 코드도 들어가므로 couch-handover를 고쳤으면 couch-toss 버전도 올립니다. 올리지 않으면 이미 배포된 바이너리를 그대로 씁니다.
+
+#### npm에 없는 패키지의 첫 배포
+
+새 스킬이나 플랫폼을 추가할 때처럼 npm에 아직 없는 패키지는 첫 버전을 직접 올립니다.
+
+1. Actions에서 release 워크플로를 수동 실행합니다. 배포 없이 바이너리만 빌드합니다.
+2. 빌드된 바이너리를 내려받아 `npm/platform-package.mjs`로 패키지 폴더를 만듭니다.
+3. 패키지 폴더를 `npm publish`로 올립니다.
+
+#### 배포가 실패했을 때
+
+1. `npm view <패키지>@<버전> version`으로 이미 올라간 버전이 모두 보이는지 확인합니다. 방금 올라간 버전은 1~3분 뒤에 보입니다.
+2. Actions에서 실패한 작업만 다시 실행합니다. 올라간 버전이 보이기 전에 실행하면 같은 버전을 다시 올리려다 403으로 멈춥니다.
 
 ## 라이선스
 
