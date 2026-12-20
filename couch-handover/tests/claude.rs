@@ -291,6 +291,104 @@ fn an_unclassified_queued_notice_is_host_injected() {
 }
 
 #[test]
+fn a_started_call_is_exported_once_from_its_tool_use() {
+    let rows = [
+        r#"{"type":"user","uuid":"u1","parentUuid":null,"sessionId":"demo","timestamp":"2026-01-05T09:00:01.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":false,"origin":{"kind":"human"},"message":{"role":"user","content":"Hello"}}"#,
+        r#"{"type":"call-started","sessionId":"demo","timestamp":"2026-01-05T09:00:02.000Z","toolUseId":"toolu_1","name":"Bash","input":{"command":"ls"},"promptUuid":"u1","lastRowUuid":"u1"}"#,
+        r#"{"type":"assistant","uuid":"u2","parentUuid":"u1","sessionId":"demo","timestamp":"2026-01-05T09:00:03.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":false,"message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"ls"}}]}}"#,
+        r#"{"type":"user","uuid":"u3","parentUuid":"u2","sessionId":"demo","timestamp":"2026-01-05T09:00:04.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"done"}]}}"#,
+    ];
+    let (_directory, source) = temporary_source(format!("{}\n", rows.join("\n")).as_bytes());
+    let output = run(&source, &["--include-tools"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let document = document(&output);
+    assert_eq!(
+        column(&document, "kind"),
+        ["message", "tool_call", "tool_result"]
+    );
+    assert_eq!(excluded(&document, "telemetry"), 1);
+    assert!(
+        !warning_codes(&document).contains(&"UNKNOWN_RECORD"),
+        "{:?}",
+        warning_codes(&document)
+    );
+}
+
+#[test]
+fn host_notices_are_excluded_and_the_messages_around_them_stay() {
+    let rows = [
+        r#"{"type":"user","uuid":"u1","parentUuid":null,"sessionId":"demo","timestamp":"2026-01-05T09:00:01.000Z","version":"2.1.347","cwd":"/work/demo","isSidechain":false,"origin":{"kind":"human"},"message":{"role":"user","content":"Hello"}}"#,
+        r#"{"type":"attachment","uuid":"u2","parentUuid":"u1","sessionId":"demo","timestamp":"2026-01-05T09:00:02.000Z","version":"2.1.347","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"task_reminder","content":[],"itemCount":0}}"#,
+        r#"{"type":"attachment","uuid":"u3","parentUuid":"u2","sessionId":"demo","timestamp":"2026-01-05T09:00:03.000Z","version":"2.1.347","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"blocked_prompts_withdrawn","prompts":["u1"],"rest":[],"standIn":"Stand-in"}}"#,
+        r#"{"type":"attachment","uuid":"u4","parentUuid":"u3","sessionId":"demo","timestamp":"2026-01-05T09:00:04.000Z","version":"2.1.347","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"budget_usd","used":0,"total":1,"remaining":1}}"#,
+        r#"{"type":"attachment","uuid":"u5","parentUuid":"u4","sessionId":"demo","timestamp":"2026-01-05T09:00:05.000Z","version":"2.1.347","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"nested_memory","path":"/work/demo/CLAUDE.md","content":{"path":"/work/demo/CLAUDE.md","type":"Project","content":"Rules"},"displayPath":"CLAUDE.md"}}"#,
+        r#"{"type":"attachment","uuid":"u6","parentUuid":"u5","sessionId":"demo","timestamp":"2026-01-05T09:00:06.000Z","version":"2.1.347","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"dynamic_skill","skillDir":"/work/demo/.claude/skills","skillNames":["demo"],"displayPath":".claude/skills"}}"#,
+        r#"{"type":"attachment","uuid":"u7","parentUuid":"u6","sessionId":"demo","timestamp":"2026-01-05T09:00:07.000Z","version":"2.1.347","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"hook_cancelled","hookName":"Stop","toolUseID":"toolu_1","hookEvent":"Stop"}}"#,
+        r#"{"type":"attachment","uuid":"u8","parentUuid":"u7","sessionId":"demo","timestamp":"2026-01-05T09:00:08.000Z","version":"2.1.347","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"auto_mode_rules","text":"Rules"}}"#,
+        r#"{"type":"system","subtype":"model_refusal_fallback","uuid":"u9","parentUuid":"u8","sessionId":"demo","timestamp":"2026-01-05T09:00:09.000Z","version":"2.1.347","cwd":"/work/demo","isSidechain":false,"content":"Switched"}"#,
+        r#"{"type":"user","uuid":"u10","parentUuid":"u9","sessionId":"demo","timestamp":"2026-01-05T09:00:09.000Z","version":"2.1.347","cwd":"/work/demo","isSidechain":false,"origin":{"kind":"human"},"message":{"role":"user","content":"Bye"}}"#,
+    ];
+    let (_directory, source) = temporary_source(format!("{}\n", rows.join("\n")).as_bytes());
+    let output = run(&source, &[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let document = document(&output);
+    assert_eq!(column(&document, "content"), ["Hello", "Bye"]);
+    assert_eq!(excluded(&document, "attachment"), 7);
+    assert_eq!(excluded(&document, "telemetry"), 1);
+    assert!(!warning_codes(&document).contains(&"UNKNOWN_RECORD"));
+}
+
+#[test]
+fn a_subagent_prompt_after_a_queued_notice_starts_no_turn() {
+    let rows = [
+        r#"{"type":"attachment","uuid":"u1","parentUuid":null,"sessionId":"demo","timestamp":"2026-01-05T09:00:01.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":true,"agentId":"agent-demo","attachment":{"type":"queued_command","prompt":"Notice","isMeta":true,"origin":{"kind":"unclassified"}}}"#,
+        r#"{"type":"user","uuid":"u2","parentUuid":"u1","sessionId":"demo","timestamp":"2026-01-05T09:00:02.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":true,"agentId":"agent-demo","brief":"asked","message":{"role":"user","content":"Look up the file"}}"#,
+        r#"{"type":"assistant","uuid":"u3","parentUuid":"u2","sessionId":"demo","timestamp":"2026-01-05T09:00:03.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":true,"agentId":"agent-demo","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Found it"}]}}"#,
+    ];
+    let (_directory, source) = temporary_source(format!("{}\n", rows.join("\n")).as_bytes());
+    let output = run(&source, &[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let document = document(&output);
+    assert_eq!(
+        column(&document, "content"),
+        ["Look up the file", "Found it"]
+    );
+    assert_eq!(excluded(&document, "host_injected"), 1);
+
+    for prompt in [
+        r#"{"type":"user","uuid":"u2","parentUuid":"u1","sessionId":"demo","timestamp":"2026-01-05T09:00:02.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":true,"agentId":"agent-demo","message":{"role":"user","content":"Look up the file"}}"#,
+        r#"{"type":"user","uuid":"u2","parentUuid":"u1","sessionId":"demo","timestamp":"2026-01-05T09:00:02.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":false,"agentId":"agent-demo","brief":"asked","message":{"role":"user","content":"Look up the file"}}"#,
+    ] {
+        let rows = [rows[0], prompt, rows[2]];
+        let (_directory, source) = temporary_source(format!("{}\n", rows.join("\n")).as_bytes());
+        let message = assert_failure(&run(&source, &[]), 4, "UNKNOWN_RECORD");
+        assert!(message.contains("origin:missing"), "{message}");
+    }
+}
+
+#[test]
+fn a_queued_task_notice_without_an_origin_is_excluded() {
+    let rows = [
+        r#"{"type":"user","uuid":"u1","parentUuid":null,"sessionId":"demo","timestamp":"2026-01-05T09:00:01.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":false,"origin":{"kind":"human"},"message":{"role":"user","content":"Hello"}}"#,
+        r#"{"type":"attachment","uuid":"u2","parentUuid":"u1","sessionId":"demo","timestamp":"2026-01-05T09:00:02.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"queued_command","prompt":"Stopped","commandMode":"task-notification","rowSource":"harness"}}"#,
+    ];
+    let (_directory, source) = temporary_source(format!("{}\n", rows.join("\n")).as_bytes());
+    let output = run(&source, &[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let document = document(&output);
+    assert_eq!(column(&document, "content"), ["Hello"]);
+    assert_eq!(excluded(&document, "task_notification"), 1);
+
+    let rows = [
+        rows[0],
+        r#"{"type":"attachment","uuid":"u2","parentUuid":"u1","sessionId":"demo","timestamp":"2026-01-05T09:00:02.000Z","version":"2.1.353","cwd":"/work/demo","isSidechain":false,"attachment":{"type":"queued_command","prompt":"Stopped","commandMode":"other","rowSource":"harness"}}"#,
+    ];
+    let (_directory, source) = temporary_source(format!("{}\n", rows.join("\n")).as_bytes());
+    let message = assert_failure(&run(&source, &[]), 4, "UNKNOWN_RECORD");
+    assert!(message.contains("origin:missing"), "{message}");
+}
+
+#[test]
 fn records_of_claude_code_2_1_346_are_mapped() {
     let rows = [
         r#"{"type":"agent-setting","agentSetting":"reviewer","sessionId":"demo"}"#,

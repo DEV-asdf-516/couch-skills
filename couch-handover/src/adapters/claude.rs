@@ -71,12 +71,14 @@ const KNOWN_TYPES: &[(&str, &str, Rule)] = &[
     ("record", "denial-counts", TELEMETRY),
     ("record", "permission-mode", TELEMETRY),
     ("record", "fork-context-ref", TELEMETRY),
+    ("record", "call-started", TELEMETRY),
     ("system", "compact_boundary", MAPPED),
     ("system", "local_command", Some("local_command")),
     ("system", "stop_hook_summary", TELEMETRY),
     ("system", "api_error", TELEMETRY),
     ("system", "informational", TELEMETRY),
     ("system", "model_refusal_no_fallback", TELEMETRY),
+    ("system", "model_refusal_fallback", TELEMETRY),
     ("system", "turn_duration", TELEMETRY),
     ("system", "subagent_file_changes", TELEMETRY),
     ("attachment", "queued_command", MAPPED),
@@ -120,6 +122,13 @@ const KNOWN_TYPES: &[(&str, &str, Rule)] = &[
     ("attachment", "at_mention_reference", ATTACHMENT),
     ("attachment", "todo_reminder", ATTACHMENT),
     ("attachment", "opened_file_in_ide", ATTACHMENT),
+    ("attachment", "task_reminder", ATTACHMENT),
+    ("attachment", "blocked_prompts_withdrawn", ATTACHMENT),
+    ("attachment", "budget_usd", ATTACHMENT),
+    ("attachment", "nested_memory", ATTACHMENT),
+    ("attachment", "dynamic_skill", ATTACHMENT),
+    ("attachment", "hook_cancelled", ATTACHMENT),
+    ("attachment", "auto_mode_rules", ATTACHMENT),
     ("origin", "human", MAPPED),
     ("origin", "task-notification", TASK),
     ("origin", "peer", PEER),
@@ -1047,7 +1056,8 @@ fn user_origin<'a>(row: &'a Row, content: &[Block]) -> Origin<'a> {
         return Origin::Excluded("local_command");
     }
     let is_first = row.value.get("parentUuid").is_none_or(Value::is_null);
-    if flag(row, "isSidechain") && is_first {
+    let is_briefed = text(&row.value, "brief").is_some();
+    if flag(row, "isSidechain") && (is_first || is_briefed) {
         return Origin::AgentPrompt;
     }
     Origin::Unknown("origin", Some("missing"))
@@ -1060,6 +1070,9 @@ fn queued_origin<'a>(row: &Row, attachment: &'a Map<String, Value>) -> Origin<'a
         Some(origin) => origin_rule("origin", text(origin, "kind"), is_meta),
         None if is_meta => Origin::Excluded("meta"),
         None if hosts_own_prompt(attachment) => Origin::Input,
+        None if text(attachment, "commandMode") == Some("task-notification") => {
+            origin_rule("origin", Some("task-notification"), is_meta)
+        }
         None => Origin::Unknown("origin", Some("missing")),
     }
 }

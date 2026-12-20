@@ -45,7 +45,7 @@ The first rule that applies decides.
 | `isMeta` | excluded: `meta` |
 | text starts with `<command-name>`, `<local-command-caveat>` or `<local-command-stdout>` | excluded: `local_command` |
 | `origin` or `turnOrigin` of another agent, in a subagent transcript | user `message` that starts no turn; elsewhere excluded as `peer_message` |
-| first row of a subagent transcript | user `message` that starts no turn, because it is the prompt of the calling agent |
+| first row of a subagent transcript, or a row of one that records a `brief` | user `message` that starts no turn, because it is the prompt of the calling agent |
 | anything else | unknown, reported as `origin:missing` |
 
 In a row with several blocks, a text block that is exactly one `<system-reminder>` element is excluded as `system_reminder`. A queued command is judged by its own `origin` in the same way.
@@ -106,15 +106,17 @@ With its ancestor in the document, a transcript that begins with a compaction ha
 | record | `denial-counts` | excluded: `telemetry` |
 | record | `permission-mode` | excluded: `telemetry` |
 | record | `fork-context-ref` | excluded: `telemetry` |
+| record | `call-started` | excluded: `telemetry` |
 | system | `compact_boundary` | mapped: `compaction` event |
 | system | `local_command` | excluded: `local_command` |
 | system | `stop_hook_summary` | excluded: `telemetry` |
 | system | `api_error` | excluded: `telemetry` |
 | system | `informational` | excluded: `telemetry` |
 | system | `model_refusal_no_fallback` | excluded: `telemetry` |
+| system | `model_refusal_fallback` | excluded: `telemetry` |
 | system | `turn_duration` | excluded: `telemetry` |
 | system | `subagent_file_changes` | excluded: `telemetry` |
-| attachment | `queued_command` | mapped: by its origin; a human one is a user `message` inside the running turn. Without an origin, one with `commandMode` `prompt` and `hostsOwnTurn` true is mapped as a human one |
+| attachment | `queued_command` | mapped: by its origin; a human one is a user `message` inside the running turn. Without an origin, one with `commandMode` `prompt` and `hostsOwnTurn` true is mapped as a human one, and one with `commandMode` `task-notification` is excluded as `task_notification` |
 | attachment | `deferred_tools_record` | excluded: `attachment` |
 | attachment | `output_style` | excluded: `attachment` |
 | attachment | `environment` | excluded: `attachment` |
@@ -155,6 +157,13 @@ With its ancestor in the document, a transcript that begins with a compaction ha
 | attachment | `at_mention_reference` | excluded: `attachment` |
 | attachment | `todo_reminder` | excluded: `attachment` |
 | attachment | `opened_file_in_ide` | excluded: `attachment` |
+| attachment | `task_reminder` | excluded: `attachment` |
+| attachment | `blocked_prompts_withdrawn` | excluded: `attachment` |
+| attachment | `budget_usd` | excluded: `attachment` |
+| attachment | `nested_memory` | excluded: `attachment` |
+| attachment | `dynamic_skill` | excluded: `attachment` |
+| attachment | `hook_cancelled` | excluded: `attachment` |
+| attachment | `auto_mode_rules` | excluded: `attachment` |
 | origin | `human` | mapped: user `message` that starts a turn |
 | origin | `task-notification` | excluded: `task_notification` |
 | origin | `peer` | excluded: `peer_message` |
