@@ -4,7 +4,9 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Script } from 'node:vm';
+import { pageShell } from '../couch-review/scripts/page.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -51,8 +53,18 @@ test('binary package versions match the version of their crate', () => {
 
 test('the tarball holds every skill and the report lockfile, without tests or dependencies', () => {
   const files = packedFiles();
-  for (const path of ['couch-review/SKILL.md', 'couch-report/SKILL.md', 'couch-report/package-lock.json', 'couch-prose/SKILL.md', 'couch-proxy/SKILL.md', 'couch-proxy/cli.mjs', 'couch-proxy/couch-proxy.cmd', 'couch-proxy/proxy/advisor_proxy.py', 'couch-proxy/proxy/mitm_addon.py', 'couch-proxy/proxy/supervise.py', 'couch-handover/SKILL.md', 'couch-toss/SKILL.md', 'couch-toss/README.md', 'couch-toss/references/protocol.md', 'couch-comments/load.mjs', 'LICENSE']) assert.ok(files.includes(path), path);
+  for (const path of ['couch-review/SKILL.md', 'couch-report/SKILL.md', 'couch-report/package-lock.json', 'couch-prose/SKILL.md', 'couch-proxy/SKILL.md', 'couch-proxy/cli.mjs', 'couch-proxy/couch-proxy.cmd', 'couch-proxy/proxy/advisor_proxy.py', 'couch-proxy/proxy/couch_usage.py', 'couch-proxy/proxy/couch_stats.py', 'couch-proxy/proxy/mitm_addon.py', 'couch-proxy/proxy/supervise.py', 'couch-handover/SKILL.md', 'couch-toss/SKILL.md', 'couch-toss/README.md', 'couch-toss/references/protocol.md', 'couch-comments/load.mjs', 'LICENSE']) assert.ok(files.includes(path), path);
   assert.deepEqual(files.filter((path) => /(^|\/)(node_modules|tests|target|\.DS_Store|__pycache__)(\/|$)/.test(path)), []);
+});
+
+test('the packed review UI assembles the same standalone script as the source tree', async () => {
+  const dir = unpacked();
+  const packed = await import(pathToFileURL(join(dir, 'couch-review/scripts/page.mjs')));
+  const html = packed.pageShell();
+  assert.equal(html, pageShell());
+  assert.doesNotMatch(html, /__(?:COMMENTS|REVIEW|STYLES|REPLIES|EDITOR|COMPOSER|COUCH_COMMENTS_CSS)__/);
+  const script = html.split('<script>').at(-1).split('</script>')[0];
+  assert.doesNotThrow(() => new Script(script));
 });
 
 test('install links a working skill and can be repeated', () => {

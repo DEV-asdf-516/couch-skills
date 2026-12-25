@@ -27,7 +27,10 @@ test('an unchanged page is neither planned nor published again', (t) => {
   assert.match(sync('build'), /publish: skip/);
 });
 
-for (const path of ['couch-review/scripts/template.html', 'couch-comments/comments.css', 'couch-comments/comments.js']) {
+for (const path of [
+  'couch-review/scripts/template.html', 'couch-review/scripts/ui/review.css', 'couch-review/scripts/ui/search.js',
+  'couch-comments/comments.css', 'couch-comments/comments.js', 'couch-comments/replies.js',
+]) {
   test(`a change in ${path} alone rebuilds the page`, (t) => {
     const { work, sync } = setup(t);
     sync('build');

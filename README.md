@@ -156,12 +156,26 @@ node ~/.claude/skills/couch-prose/check.mjs notice.md
 ```bash
 npm test
 node --test couch-prose/tests/*.test.mjs
+python3 -I couch-proxy/tests/test_usage.py
 npm --prefix couch-report test
 cargo test --locked --manifest-path couch-handover/Cargo.toml
 cargo test --locked --manifest-path couch-toss/Cargo.toml
 ```
 
-`couch-prose/rules.json`을 고쳤으면 `node couch-report/scripts/rules-doc.mjs`로 규칙 문서를 다시 만든 뒤 couch-prose와 couch-report 테스트를 실행합니다. `couch-comments`를 고쳤으면 couch-report 테스트를 실행합니다. 이 테스트가 couch-review 페이지의 댓글도 함께 검사합니다.
+### 변경할 파일 찾기
+
+| 변경 대상 | 수정 위치 |
+| --- | --- |
+| 문체 검사 | `couch-prose/rules.json`에 문구와 패턴을 두고 `analyze.mjs`에서 문장을 검사합니다. `check.mjs`는 CLI 입출력을 담당합니다. |
+| 보고서 규칙 | `couch-report/rules/rules.json`의 `groups` 순서로 `rules/groups/*.json`을 읽습니다. 실행 코드는 `scripts/lib/registry.mjs`에서 연결합니다. 규칙 예시의 공통 입력은 `rules/example-report.json`입니다. |
+| 문서 해석 | `couch-report/scripts/lib/document/`는 Markdown·HTML·CSS를 해석합니다. `report/`는 보고서 JSON 위치, 문장과 참조를 처리합니다. |
+| 리뷰와 댓글 | `couch-review/scripts/ui/`에서 화면 기능을 고칩니다. 두 스킬에서 공통으로 사용하는 댓글 코드는 `couch-comments/`에 있습니다. |
+| 프록시 | `couch-proxy/lib/settings.mjs`에서 설정 복구를, `lib/services/`에서 운영체제별 실행을 관리합니다. Python의 `couch_usage.py`가 응답별 사용량을 기록할 값을 만들고 `couch_stats.py`가 로그를 집계합니다. |
+| 대화 내보내기 | `couch-handover/src/resolver/`에서 원본을 찾습니다. `src/adapters/<공급자>/`에서 레코드를 읽고 대화 순서를 복원한 뒤 이벤트로 변환합니다. |
+| 리뷰 실행 | `couch-toss/src/run.rs`에서 단계를 결정합니다. `run/`에 턴·라운드·요청·승인·저장을 나눴습니다. `protocol/`은 메시지 형식과 검증, `store/`는 디스크 기록과 잠금을 담당합니다. 리뷰어 지시문은 `agents/reviewer.txt`에 있습니다. |
+| 사용량 감사 | `tools/token-audit/scan-logs.mjs`가 집계를 조율합니다. 명령 분석은 `cli-calls.mjs`, 로그 읽기는 `log-entries.mjs`, 결과 출력은 `log-report.mjs`에서 고칩니다. |
+
+보고서 규칙을 코드에서 가져올 때는 `couch-report/scripts/lib/rules.mjs`의 `loadRules()`를 사용합니다. 공용 문체나 보고서 규칙을 고쳤으면 `node couch-report/scripts/rules-doc.mjs`로 규칙 문서를 다시 만든 뒤 두 스킬의 테스트를 실행합니다. 공용 댓글을 고쳤으면 루트 테스트와 couch-report 테스트를 실행합니다.
 
 ### 토큰 감사
 

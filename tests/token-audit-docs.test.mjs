@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { formatResult } from '../couch-report/scripts/lib/diagnostics.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -104,7 +105,8 @@ test('skill texts describe the changed outputs and steps', () => {
   assert.match(report, /fix: applied <N> edit\(s\)/);
   assert.match(report, /`file <파일>`/);
   assert.ok(statSync(join(root, 'couch-report/SKILL.md')).size <= statSync(join(root, 'couch-review/SKILL.md')).size);
-  assert.match(read('couch-report/scripts/lib/rules.mjs'), /fix: applied \$\{applied\.length\} edit\(s\)/);
+  const fix = formatResult({ command: 'fix', status: 'ok', diagnostics: [], applied: ['/title'], reverted: [], directives: 0 });
+  assert.match(fix, /^fix: applied 1 edit\(s\): \/title reverted 0$/m);
 
   const prose = read('couch-prose/SKILL.md');
   assert.match(prose, /`P <file>`/);

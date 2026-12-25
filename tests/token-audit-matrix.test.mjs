@@ -86,7 +86,7 @@ test('cross-skill: couch-report reads the prose rule texts from couch-prose and 
   };
   walk(join(root, 'couch-report'));
   const generated = readFileSync(join(root, 'couch-report/references/rules.md'), 'utf8');
-  assert.match(generated, /^Generated from rules\/rules\.json and \.\.\/couch-prose\/rules\.json by scripts\/rules-doc\.mjs\./m);
+  assert.match(generated, /^Generated from rules\/rules\.json, rules\/groups\/\*\.json and \.\.\/couch-prose\/rules\.json by scripts\/rules-doc\.mjs\./m);
   assert.doesNotMatch(readFileSync(join(root, 'couch-report/SKILL.md'), 'utf8'), /references\/rules\.md/);
   assert.deepEqual(copies, ['couch-report/references/rules.md']);
 });
@@ -98,7 +98,10 @@ test('agent overhead: only couch-toss defines a sub-agent', () => {
 });
 
 test('couch-handover prompt bloat: every selection error code has one row in schema.md, so a code is found without reading the file', () => {
-  const resolver = readFileSync(join(root, 'couch-handover/src/resolver.rs'), 'utf8');
+  const src = join(root, 'couch-handover/src');
+  const modules = readdirSync(join(src, 'resolver'), { recursive: true }).filter((file) => file.endsWith('.rs'));
+  const resolver = ['resolver.rs', ...modules.map((file) => join('resolver', file))]
+    .map((file) => readFileSync(join(src, file), 'utf8')).join('\n');
   const schema = readFileSync(join(root, 'couch-handover/references/schema.md'), 'utf8');
   const codes = [...new Set([...resolver.matchAll(/Error::selection\(\s*"([A-Z_]+)"/g)].map((match) => match[1]))];
   assert.ok(codes.length >= 5);
