@@ -1,7 +1,10 @@
-# 페이지 구조(template.html·build.mjs 를 고칠 때만 읽는다)
+# 리뷰 페이지 구조
 
 
-- `scripts/template.html`: 색 토큰은 `:root` 에 있고 다크 모드를 지원한다. `__REPO__`, `/*__COMMENTS__*/`, `/*__DATA__*/` 는 빌드가 채운다. 스레드·입력창·답글 화면과 저장은 `../couch-comments/` 의 공통 모듈이고(문서 형식은 그 README), 템플릿에는 줄에 붙이는 코드만 둔다.
+- `scripts/template.html`은 페이지 뼈대다. `page.mjs`가 `ui/review.css`와 공용 댓글, `ui/*.js`를 실행 순서대로 삽입한다. `build.mjs`가 저장소 이름과 diff 데이터를 채운다.
+- `ui/state.js`가 공유 상태와 경로를 정의하고 `ui/start.js`가 화면과 DB 구독을 시작한다. 파일 목록은 `index.js`, 줄 표시는 `diff.js`, 검색·접기·이동은 `search.js`, `folds.js`, `navigation.js`에서 고친다.
+- 줄별 댓글 위치는 `ui/threads.js`, 심볼 참조는 `references.js`, 확인 표시와 보기 설정은 `controls.js`, 책갈피는 `bookmarks.js`가 담당한다. 공용 답글 형식은 `couch-comments/README.md`에 있다.
+- 각 파일은 하나의 브라우저 스크립트로 합쳐진다. 파일을 추가할 때 `page.mjs`에 등록한다. 완성한 페이지의 해시로 UI 변경을 감지한다.
 - db: `comments/<자동 id>` `{fid, path, side, line, code, body, at, done, doneAt?, editedAt?, replies?: [{by, body, at}], replyMap?: {<키>: {by, body, at, editedAt?} | null}}`(`replies` 는 옛 형식의 대댓글 배열, `replyMap` 은 새 형식이다. 페이지는 둘을 `CouchComments.normalize` 로 합쳐 `at` 순으로 보이고, 새 답글은 `replyMap` 에 키(`u…` 사용자, `c…` Claude)로 더한다. update 가 키 단위로 병합하므로 기존 답글을 다시 보내지 않고, 지운 답글은 null 로 남는다. 옛 배열의 답글을 고치거나 지울 때만 배열을 다시 쓴다. `by` 는 `Claude` 또는 페이지의 "답글" 버튼으로 단 사용자 `나`. 코멘트·답글·수정 입력칸 모두 Shift+Enter 가 저장 버튼과 같고, 한글 조합 중에는 무시한다. 줄 코멘트와 목록의 코멘트 행 아래에 보이고, 사용자 답글은 코멘트를 다시 연다)(페이지에서 본문을 고치면 `editedAt` 이 붙는다), `checks/all` `{files: {<fid>: {path, hash, at} | null}}`. 확인 표시는 문서 하나에 두어 일괄 처리도 한 번에 쓴다(`update` 가 중첩 객체를 병합한다). 옛 `reviewed/<fid>` 문서는 더 읽지 않는다. `marks/all` `{files: {<fid>: {pin?: {key, code, at} | null, auto?: {key, code, at}}}}` 는 책갈피다. pin 은 줄에 올리면(터치 기기는 줄 번호를 누르면, 이때 코멘트 입력칸은 열리지 않음) 왼쪽 줄 번호 칸에 뜨는 책갈피 아이콘을 눌러 꽂고 빼며(꽂은 줄은 아이콘이 채워진 채 남음), auto 는 사용자가 직접 스크롤한 뒤 멈춘 화면 맨 위 줄(파란 윗선)이다. 파일을 열면 pin, 없으면 auto 로 가고, 막대의 "책갈피" 버튼은 pin 으로 간다. 다시 올려 줄이 밀리면 같은 내용의 가장 가까운 줄로 찾는다.
 - 확인 표시: build.mjs 가 파일마다 diff 내용의 `hash` 를 싣고, 페이지는 `checks/all` 의 `files[fid].hash` 가 지금 값과 같을 때만 확인으로 본다. Claude 가 고친 파일은 다시 올리면 저절로 확인이 풀리고 목록에 "바뀜"이 붙는다. 따로 지울 필요가 없다.
 - 목록의 파일 행 앞 체크박스로 파일을 열지 않고 확인하고, 섹션 제목의 체크박스로 그 섹션을 일괄 처리한다(하나라도 안 됐으면 전부 확인, 전부 됐으면 전부 해제, 일부만 됐으면 가운데 표시). 섹션 전체를 `update` 한 번으로 쓴다. 일괄 처리한 섹션 제목에 "되돌리기" 버튼이 떠서 바뀐 파일만 원래대로 돌린다. 마지막 일괄 처리 하나만 기억하고(`state.undo`), 파일 하나를 직접 바꾸거나 새로고침하면 사라진다.

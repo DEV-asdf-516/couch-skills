@@ -52,4 +52,4 @@ claude-artifacts 도구를 처음 부르기 전에 `ToolSearch` 를 한 번만 �
 
 ## 페이지를 고칠 때
 
-`scripts/template.html`·`build.mjs` 를 바꿀 때만 `references/page.md` 를 읽는다.
+리뷰 페이지나 `scripts/build.mjs`를 바꿀 때만 `references/page.md` 를 읽는다.
