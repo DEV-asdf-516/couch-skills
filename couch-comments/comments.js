@@ -46,34 +46,7 @@ const CouchComments = (() => {
     ? '저장 공간이 가득 찼습니다. 해결된 코멘트를 지운 뒤 다시 저장해 주세요.'
     : `저장하지 못했습니다(${error?.code || '오류'}). 다시 눌러 주세요.`);
 
-  // update 가 replyMap 을 키 단위로 병합하므로 답글 하나를 쓸 때 기존 답글을 보내지 않는다. 지운 답글은 null 로 남는다.
-  function normalize(raw) {
-    const legacy = Array.isArray(raw.replies) ? raw.replies.map((r, i) => ({ ...r, src: 'array', index: i, order: i })) : [];
-    const mapped = Object.entries(raw.replyMap && typeof raw.replyMap === 'object' ? raw.replyMap : {})
-      .map(([key, r], i) => ({ ...r, src: 'map', key, order: legacy.length + i }));
-    const replies = [...legacy, ...mapped]
-      .filter((r) => typeof r.body === 'string')
-      .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')) || a.order - b.order);
-    return { ...raw, raw, replies };
-  }
-  function withPatch(c, patch) {
-    const raw = { ...c.raw, ...patch };
-    if (patch.replyMap) raw.replyMap = { ...(c.raw.replyMap || {}) };
-    for (const [key, r] of Object.entries(patch.replyMap || {})) raw.replyMap[key] = r === null ? null : { ...(c.raw.replyMap?.[key] || {}), ...r };
-    return normalize(raw);
-  }
-  function replyPatch(c, r, change) {
-    if (r.src === 'map') return { replyMap: { [r.key]: change } };
-    const list = Array.isArray(c.raw.replies) ? c.raw.replies : [];
-    return { replies: change === null ? list.filter((_, j) => j !== r.index) : list.map((x, j) => (j === r.index ? { ...x, ...change } : x)) };
-  }
-  const replyId = (r) => (r.src === 'map' ? `m:${r.key}` : `a:${r.index}`);
-  const newReplyKey = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const turnOf = (c) => {
-    if (c.done) return 'done';
-    const last = c.replies.at(-1);
-    return last && (last.by || 'Claude') === 'Claude' ? 'answered' : 'waiting';
-  };
+  /*__REPLIES__*/
   const chip = (c) => el('span', { class: `cc-chip ${turnOf(c)}`, text: TURN[turnOf(c)] });
 
   function toast(text, ms = 5000) {
@@ -155,78 +128,7 @@ const CouchComments = (() => {
       });
     }
 
-    function textForm({ value, label, placeholder, saveLabel, onInput, onCancel, onSave }) {
-      const ta = el('textarea', { 'aria-label': label, placeholder });
-      ta.value = value;
-      const err = el('div', { class: 'cc-err', role: 'alert', hidden: true });
-      const save = el('button', { class: 'cc-btn primary', type: 'button' }, saveLabel);
-      const cancel = el('button', { class: 'cc-btn', type: 'button', onclick: onCancel }, '취소');
-      ta.addEventListener('input', () => { fit(ta); onInput(ta.value); });
-      ta.addEventListener('keydown', (e) => {
-        // 한글 조합 중 Enter 는 조합 확정이다.
-        if (e.isComposing) return;
-        if (e.key === 'Enter' && (e.shiftKey || e.metaKey || e.ctrlKey)) { e.preventDefault(); save.click(); }
-        else if (e.key === 'Escape' && !ta.value.trim()) onCancel();
-      });
-      save.addEventListener('click', async () => {
-        const body = ta.value.trim();
-        if (!body) { ta.focus(); return; }
-        save.disabled = true;
-        save.textContent = '저장 중';
-        const error = await onSave(body);
-        if (!error) return;
-        err.hidden = false;
-        err.textContent = failText(error);
-        save.disabled = false;
-        save.textContent = saveLabel;
-      });
-      const focus = () => { fit(ta); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); };
-      return { ta, focus, nodes: [ta, err, el('div', { class: 'cc-acts end' }, el('span', { class: 'cc-hint' }, el('kbd', { text: 'Shift + Enter' }), el('span', { text: '저장' })), cancel, save)] };
-    }
-
-    function itemEditor(c, view) {
-      const { mode, reply } = editing;
-      const target = mode === 'reply-edit' ? c.replies.find((r) => replyId(r) === reply) : null;
-      const before = mode === 'edit' ? c.body : target?.body;
-      let node;
-      const close = (next) => { editing = null; node.replaceWith(itemView(next, view)); };
-      const form = textForm({
-        value: editing.draft,
-        label: mode === 'reply' ? '답글' : mode === 'edit' ? '코멘트 수정' : '답글 수정',
-        placeholder: mode === 'reply' && c.done ? '답글을 달면 다시 열립니다.' : null,
-        saveLabel: mode === 'reply' ? '답글 달기' : '저장',
-        onInput: (draft) => { if (editing?.id === c.id) editing.draft = draft; },
-        onCancel: () => close(c),
-        onSave: async (body) => {
-          if (body === before) { close(c); return null; }
-          // 쓰기 직후 스냅샷이 스레드를 다시 그릴 때 같은 글이 담긴 편집기가 되살아나지 않도록 먼저 편집을 끝낸다.
-          const saved = editing;
-          editing = null;
-          const now = new Date().toISOString();
-          const current = latest(c);
-          const patch = mode === 'reply'
-            ? { replyMap: { [newReplyKey()]: { ...author(), body, at: now } }, done: false }
-            : mode === 'edit' ? { body, editedAt: now } : replyPatch(current, target, { body, editedAt: now });
-          try {
-            await collection().doc(c.id).update(patch);
-            if (node.isConnected) node.replaceWith(itemView(withPatch(current, patch), view));
-            return null;
-          } catch (error) {
-            editing = { ...saved, draft: body };
-            if (!node.isConnected) { toast(failText(error)); host.repaint(); }
-            return error;
-          }
-        },
-      });
-      const bodyEl = el('div', { class: 'cc-body', text: c.body });
-      const kids = mode === 'reply'
-        ? [head(c, '나', chip(c)), bodyEl, ...replies(c), ...form.nodes]
-        : mode === 'edit'
-          ? [head(c, '나', chip(c)), ...form.nodes, ...replies(c)]
-          : [head(c, '나', chip(c)), bodyEl, ...replies(c, { slot: { id: reply, nodes: form.nodes } })];
-      node = el('div', { class: 'cc-item editing' }, ...kids);
-      return { node, focus: form.focus };
-    }
+    /*__EDITOR__*/
 
     function itemView(c, view) {
       const writable = host.canWrite();
@@ -275,51 +177,7 @@ const CouchComments = (() => {
         onclick: (e) => { e.stopPropagation(); onOpen(); } }, icon(open ? 'bubble' : 'check', 13), String(open || list.length));
     }
 
-    function closeComposer() {
-      composer?.node.remove();
-      composer = null;
-    }
-    // data: 코멘트 문서에 함께 저장할 위치 정보, place(node): 입력창을 화면에 넣는 함수
-    function compose({ key, title, data, place }) {
-      if (composer && !composer.node.isConnected) composer = null;
-      if (composer) {
-        const same = composer.key === key;
-        if (composer.form.ta.value.trim() && !same) {
-          composer.node.scrollIntoView({ block: 'center' });
-          composer.form.ta.focus();
-          toast('쓰던 코멘트가 있습니다. 저장하거나 취소해 주세요.');
-          return;
-        }
-        closeComposer();
-        if (same) return;
-      }
-      if (!host.db()) { toast('코멘트 저장소에 연결되지 않아 지금은 코멘트를 남길 수 없습니다.'); return; }
-      if (!host.canWrite()) { toast('이 화면에서는 코멘트를 쓸 권한이 없습니다.'); return; }
-      const draftKey = `cmtDraft:${location.pathname}:${key}`;
-      const node = el('div', { class: 'cc cc-composer', onclick: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() });
-      const form = textForm({
-        value: store.get(draftKey) || '',
-        label: '코멘트',
-        placeholder: '무엇을 바꾸면 좋을지 적어 주세요.',
-        saveLabel: '저장',
-        onInput: (draft) => store.set(draftKey, draft),
-        onCancel: () => { store.set(draftKey, ''); closeComposer(); },
-        onSave: async (body) => {
-          try {
-            await collection().add({ ...data, ...(author().uid ? { uid: author().uid } : {}), body, at: new Date().toISOString(), done: false });
-            store.set(draftKey, '');
-            if (composer?.node === node) closeComposer(); else node.remove();
-            return null;
-          } catch (error) { return error; }
-        },
-      });
-      if (title) node.append(el('div', { class: 'cc-title', text: title }));
-      node.append(...form.nodes);
-      place(node);
-      composer = { key, node, form };
-      form.focus();
-      node.scrollIntoView({ block: 'nearest' });
-    }
+    /*__COMPOSER__*/
 
     return { thread, badge, replies, compose, closeComposer, isFolded, setFolded };
   }

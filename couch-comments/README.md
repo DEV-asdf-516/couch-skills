@@ -2,9 +2,10 @@
 
 couch-review 와 couch-report 페이지가 함께 쓰는 댓글 모듈이다. 스킬이 아니며 두 스킬의 빌드가 `load.mjs` 로 읽어 페이지에 넣는다.
 
-- `comments.js`: 코멘트 문서 형식, 답글 병합, 스레드·입력창·말풍선 화면. 전역 `CouchComments` 하나를 만든다.
+- `comments.js`는 스레드와 말풍선을 그리고 호스트의 저장 함수를 호출한다. `replies.js`가 옛 답글과 새 답글을 병합하고 `editor.js`와 `composer.js`가 각각 편집과 새 댓글 입력을 담당한다.
+- `load.mjs`가 이 코드와 CSS를 합쳐 `CouchComments` 한 개를 제공한다. 새 조각은 `parts`와 `comments.js`의 삽입 위치에 등록한다. 보고서 내보내기 검사는 같은 파일 목록을 사용한다.
 - `comments.css`: `cc-` 클래스만 쓴다. 페이지가 `--ink --muted --line --surface --accent --bg` 를 정의해야 한다.
-- 위치 잡기는 각 페이지가 한다. couch-review 는 줄 번호(`scripts/template.html`), couch-report 는 report.json 의 id(`assets/comments.js`)를 쓴다.
+- 위치 잡기는 각 페이지가 한다. couch-review 는 줄 번호(`scripts/ui/threads.js`), couch-report 는 report.json 의 id(`assets/comments.js`)를 쓴다.
 
 ## 코멘트 문서
 
