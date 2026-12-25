@@ -20,7 +20,7 @@ trigger: /couch-prose
 
 ## 규칙 고치기
 
-규칙 문장과 정규식의 원본은 `rules.json` 이고 couch-report 도 이 파일을 읽는다. `scope` 가 `common` 이면 항상, `outline` 이면 `--outline` 일 때만 검사한다. couch-report 는 전부 검사하고 역할별 적용과 예외는 자기 `rules/rules.json` 에서 정한다.
+규칙 문장과 정규식의 원본은 `rules.json` 이고 couch-report 도 이 파일을 읽는다. `scope` 가 `common` 이면 항상, `outline` 이면 `--outline` 일 때만 검사한다. couch-report 는 전부 검사하고 역할별 적용과 예외는 `couch-report/rules/groups/prose.json`에서 정한다.
 
 고친 뒤 실행한다.
 
