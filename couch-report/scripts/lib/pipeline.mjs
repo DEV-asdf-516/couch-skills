@@ -82,6 +82,16 @@ export async function auditFile(path) {
 
 const RENDERERS = { html: { render: renderHtml, kind: 'html' }, md: { render: renderMarkdown, kind: 'markdown' } };
 
+const summaryWaived = (report) => !report.summaryRefs.length && report.directives.some((d) => d.kind === 'preserve' && d.rules.includes('STRUCT-003'));
+
+const strongNames = (report) => report.entities.filter((e) => e.strong).map((e) => e.text);
+
+function waivedActions(report) {
+  const waived = new Set(report.directives.filter((d) => d.kind === 'preserve' && d.rules.includes('STRUCT-009')).flatMap((d) => d.refs));
+  const placed = report.sections.flatMap((s) => s.subsections).filter((sub) => sub.actionRef !== undefined);
+  return placed.map((sub) => waived.has(sub.actionRef));
+}
+
 export async function buildReport(reportPath) {
   const lint = await lintReport(reportPath);
   if (lint.status !== 'ok') return { ...makeResult('build', lint.diagnostics, { states: lint.states, directives: lint.directives }), outputs: [] };
@@ -98,7 +108,7 @@ export async function buildReport(reportPath) {
     const source = render(report, profile, { ...media, outDir: dirname(file) });
     writeFileAtomic(file, source);
     outputs.push(file);
-    const { diagnostics: found } = await runChecks({ kind, file, doc: parseDocument(file, source), tables: report.tables }, 'static');
+    const { diagnostics: found } = await runChecks({ kind, file, doc: parseDocument(file, source), tables: report.tables, waivedActions: waivedActions(report), summaryWaived: summaryWaived(report), strongNames: strongNames(report) }, 'static');
     diagnostics.push(...found);
   }
   return { ...makeResult('build', diagnostics, { states: { staticCheck: staticState(diagnostics) }, directives: lint.directives }), outputs };
@@ -128,7 +138,7 @@ export async function exportReport(reportPath) {
   for (const [format, { render, kind }] of Object.entries(RENDERERS)) {
     const file = join(paths.out, `${base}.${format}`);
     const source = render(report, profile, { ...media, outDir: dirname(file) });
-    const checked = await runChecks({ kind, file, doc: parseDocument(file, source), tables: report.tables }, 'static');
+    const checked = await runChecks({ kind, file, doc: parseDocument(file, source), tables: report.tables, waivedActions: waivedActions(report), summaryWaived: summaryWaived(report), strongNames: strongNames(report) }, 'static');
     diagnostics.push(...checked.diagnostics);
     for (const id of checked.executed) executed.add(id);
     rendered[format] = { format, kind, file, source, temp: join(paths.out, `.${base}.export-tmp.${format}`) };

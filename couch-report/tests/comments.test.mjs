@@ -179,6 +179,21 @@ test('report: table rows, changed text, removed blocks and other people', async 
   await close();
 });
 
+test('report: a comment on a chart keeps its icons the size and colour they have on a sentence', async () => {
+  const report = perf();
+  const finding = `findings/${report.findings[0].id}`;
+  const chart = `charts/${report.charts[0].id}`;
+  const note = (anchor) => ({ anchor, quote: '', body: '코멘트', at: AT, done: false, uid: 'u-me' });
+  const { page, errors, close } = await open(reportFile('icons', report), { seed: { 'comments/a': note(finding), 'comments/b': note(chart) } });
+  const icon = (anchor) => page.locator(`[data-c="${anchor}"] .cc-icon svg`).first().evaluate((n) => [getComputedStyle(n).width, getComputedStyle(n).height, getComputedStyle(n).color]);
+  await page.locator(`[data-c="${chart}"] .cc-icon svg`).first().waitFor();
+  assert.deepEqual(await icon(chart), await icon(finding));
+  const [drawn, figure] = await page.locator(`[data-c="${chart}"]`).evaluate((n) => [n.querySelector(':scope > svg').getBoundingClientRect().width, n.getBoundingClientRect().width]);
+  assert.ok(drawn > figure / 2, `the chart still fills its figure: ${drawn} of ${figure}`);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('report: a failed save keeps the text, a draft survives a reload, a read-only viewer cannot write', async () => {
   const path = reportFile('drafts');
   const { page, errors, stored, close } = await open(path);
@@ -263,4 +278,36 @@ test('couch-review keeps its document shape, old replies, folds and line threads
     assert.deepEqual(errors, []);
     await close();
   }
+});
+
+test('the copy button shows on hover, copies only the command and does not open the comment box', async () => {
+  const report = perf((r) => {
+    r.entities.push({ id: 'cmd', text: 'Copy-Item C:\\app\\a.yaml E:\\a.yaml', kind: 'command' });
+    r.findings[0].items = ['백업 명령: {e:cmd}'];
+  });
+  for (const blocked of [false, true]) {
+    const { page, errors, close } = await open(reportFile(`copy-${blocked}`, report));
+    await page.locator('body.cc-on').waitFor();
+    await page.evaluate((deny) => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { if (deny) throw new Error('denied'); window.copied = text; } } });
+      document.addEventListener('copy', () => { window.copied = document.activeElement.value; });
+    }, blocked);
+    const button = page.locator('pre .copy');
+    assert.equal(await button.evaluate((n) => getComputedStyle(n).opacity), '0');
+    await page.locator('pre').hover();
+    assert.equal(await button.evaluate((n) => getComputedStyle(n).opacity), '1');
+    await button.click();
+    await page.getByRole('button', { name: '복사됨' }).waitFor();
+    assert.equal(await button.textContent(), '');
+    assert.equal(await button.locator('svg').count(), 1);
+    await page.getByRole('button', { name: '복사', exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.copied), 'Copy-Item C:\\app\\a.yaml E:\\a.yaml');
+    assert.equal(await page.locator('.cc-composer').count(), 0);
+    assert.deepEqual(errors, []);
+    await close();
+  }
+  const phone = await open(reportFile('copy-phone', report), { device: PHONE });
+  assert.equal(await phone.page.locator('pre .copy').evaluate((n) => getComputedStyle(n).opacity), '1');
+  assert.ok(await fits(phone.page));
+  await phone.close();
 });

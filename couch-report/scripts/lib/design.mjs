@@ -131,10 +131,10 @@ export function neutralPalette({ doc }, rule) {
   return found;
 }
 
-export function emphasis({ doc }, rule) {
+export function emphasis({ doc, strongNames = [] }, rule) {
   const metric = new RegExp(rule.patterns.metric, 'u');
   return doc.strongs
-    .filter((s) => s.context === 'body' && !metric.test(s.text))
+    .filter((s) => s.context === 'body' && !metric.test(s.text) && !strongNames.includes(s.text))
     .map((s) => ({ ...at(s), message: `bold "${s.text}" is more than a key number and its unit`, field: 'strong' }));
 }
 

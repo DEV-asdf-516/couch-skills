@@ -177,6 +177,12 @@ export const STEP_MARKER = /^(\d+)\.\s+/;
 export const isStepList = (items = []) => items.length > 1 && items.every((t, i) => STEP_MARKER.exec(t)?.[1] === String(i + 1));
 export const stripStep = (text) => text.replace(STEP_MARKER, '');
 
+const ITEM_LABEL = /^((?:\{[a-z]:[^{}]+\}|[^{}:])+):\s+/;
+export function splitLabel(text) {
+  const match = ITEM_LABEL.exec(text);
+  return match ? { label: match[1], body: text.slice(match[0].length) } : { label: null, body: text };
+}
+
 export function sentenceFields(report) {
   const fields = [];
   const add = (pointer, role, text) => {
@@ -189,6 +195,7 @@ export function sentenceFields(report) {
   });
   report.actions.forEach((a, i) => {
     for (const key of ['do', 'target', 'obtains', 'decides', 'when', 'then']) add(`/actions/${i}/${key}`, 'action', a[key]);
+    (a.items ?? []).forEach((item, j) => add(`/actions/${i}/items/${j}`, 'item', item));
     add(`/actions/${i}/effect/sentence`, 'effect', a.effect?.sentence);
     (a.conditions ?? []).forEach((c, j) => add(`/actions/${i}/conditions/${j}`, 'condition', c));
     add(`/actions/${i}/status`, 'status', a.status);

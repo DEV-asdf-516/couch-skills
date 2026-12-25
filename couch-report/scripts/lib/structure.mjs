@@ -79,8 +79,8 @@ export function recommendations({ report, graph, doc }) {
   return found;
 }
 
-export function actionFields({ report, doc }) {
-  if (doc) return docActionFields(doc);
+export function actionFields({ report, doc, waivedActions }) {
+  if (doc) return docActionFields(doc, waivedActions);
   const found = [];
   const required = { direct: [], investigate: ['target', 'obtains', 'decides'], conditional: ['when', 'then'] };
   report.actions.forEach((a, i) => {
@@ -230,18 +230,18 @@ export function titleCount({ doc }) {
   return h1s.slice(1).map((h) => ({ ...at(h), message: `extra H1 "${headingText(h)}"; one H1 per document`, field: 'title' }));
 }
 
-export function frontOrder({ doc }) {
+export function frontOrder({ doc, summaryWaived }) {
   const index = doc.blocks.findIndex((b) => b.type === 'heading' && b.depth === 1);
   const start = doc.blocks[index + 1]?.meta ? index + 2 : index + 1;
   const end = doc.blocks.findIndex((b) => b.type === 'heading' && b.depth === 2);
   const front = doc.blocks.slice(start, end < 0 ? undefined : end);
-  const recommends = front[2]?.type === 'heading' && front[2].depth === 3 && headingText(front[2]) === '권장 조치안';
+  const lead = front[summaryWaived ? 0 : 2];
+  const recommends = lead?.type === 'heading' && lead.depth === 3 && headingText(lead) === '권장 조치안';
   const expected = [
-    (b) => b.type === 'heading' && b.depth === 3 && headingText(b) === '요약',
-    (b) => b.type === 'list' && !b.ordered,
+    ...(summaryWaived ? [] : [(b) => b.type === 'heading' && b.depth === 3 && headingText(b) === '요약', (b) => b.type === 'list' && !b.ordered]),
     ...(recommends ? [(b) => b.type === 'heading' && b.depth === 3 && headingText(b) === '권장 조치안', (b) => b.type === 'list' && b.ordered] : []),
   ];
-  const labels = ['### 요약 heading', 'summary bullet list', '### 권장 조치안 heading', 'numbered recommendation list'];
+  const labels = ['### 요약 heading', 'summary bullet list', '### 권장 조치안 heading', 'numbered recommendation list'].slice(summaryWaived ? 2 : 0);
   for (const [i, test] of expected.entries()) {
     const block = front[i];
     if (!block || !test(block)) {
@@ -319,13 +319,13 @@ function docRecommendations(doc) {
     .map((item) => ({ ...at(item), message: 'recommendation needs an expected effect and a link to its detail section', field: 'effect' }));
 }
 
-function docActionFields(doc) {
+function docActionFields(doc, waivedActions = []) {
   const found = [];
   const { actionBlocks, sections } = outline(doc);
-  for (const { block, fields } of actionBlocks) {
+  for (const [i, { block, fields }] of actionBlocks.entries()) {
     const labels = new Set(fields.map((f) => f.label));
     for (const [label, alternatives] of [['조치', ['조치']], ['예상 효과', ['예상 효과', '예상 절감']], ['현황', ['현황']]]) {
-      if (!alternatives.some((a) => labels.has(a))) found.push({ ...at(block), message: `action block lacks ${label}`, field: label });
+      if (!waivedActions[i] && !alternatives.some((a) => labels.has(a))) found.push({ ...at(block), message: `action block lacks ${label}`, field: label });
     }
     for (const label of labels) {
       if (!ACTION_FIELDS[label]) found.push({ ...at(block), message: `unknown action label ${label}`, field: label });

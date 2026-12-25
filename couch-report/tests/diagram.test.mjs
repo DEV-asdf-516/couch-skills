@@ -157,3 +157,14 @@ test('the mermaid block keeps line breaks, fences and quotes in names out of its
   assert.ok(lines.includes('title: "흐름 ``` # 다음 장"'));
   assert.ok(lines.some((line) => line.endsWith('["공용 #quot;저장소#quot; #96;#96;#96;"]')));
 });
+
+test('hideTitle drops the visible diagram title but keeps the accessible name', async () => {
+  const report = fixture();
+  report.diagrams[0].hideTitle = true;
+  const built = await buildReport(workspace(report));
+  assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
+  const [html, md] = built.outputs.map((file) => readFileSync(file, 'utf8'));
+  assert.doesNotMatch(html, /<figcaption>데이터 처리 흐름/);
+  assert.match(html, /<title>데이터 처리 흐름<\/title>/);
+  assert.match(md, /```mermaid\nflowchart LR\n/);
+});

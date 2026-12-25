@@ -22,8 +22,8 @@
 
   const textOf = (block) => {
     const copy = block.cloneNode(true);
-    copy.querySelectorAll('.cc, .cc-badge').forEach((n) => n.remove());
-    copy.querySelectorAll('br, dt, dd, tr, td, th, li, caption, figcaption').forEach((n) => n.after(' '));
+    copy.querySelectorAll('.cc, .cc-badge, .copy').forEach((n) => n.remove());
+    copy.querySelectorAll('br, dt, dd, tr, td, th, li, pre, caption, figcaption').forEach((n) => n.after(' '));
     return copy.textContent.replace(/\s+/g, ' ').trim().slice(0, 300);
   };
   const blockOf = (anchor) => main.querySelector(`[data-c="${CSS.escape(anchor)}"]`);

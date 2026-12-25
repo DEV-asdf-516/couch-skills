@@ -178,3 +178,99 @@ test('cli build exits 0 with one line and 2 without a baseline', () => {
   assert.equal(built.stdout, 'build: ok directives=0\n');
   assert.ok(readFileSync(join(dir, '.couch-report/build/문서 승인 현황.md'), 'utf8').startsWith('# 문서 승인 현황\n'));
 });
+
+test('an item label before a colon is bold in both formats and passes the document checks', async () => {
+  const report = bothFormats(fixture('perf'));
+  const entity = report.entities[0];
+  report.findings[0].items = [`1. {e:${entity.id}} 접속: 화면 열기`, '2. 검색: 조건: 이름', '3. https://example.com 다운로드'];
+  const built = await buildReport(workspace(report));
+  assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
+  const [html, md] = built.outputs.map((file) => readFileSync(file, 'utf8'));
+  assert.match(html, /<ol><li><b>[^:]+ 접속<\/b>: 화면 열기<\/li><li><b>검색<\/b>: 조건: 이름<\/li><li>https:\/\/example\.com 다운로드<\/li><\/ol>/);
+  assert.match(md, /\n {2}2\. \*\*검색\*\*: 조건: 이름\n/);
+  for (const [i, file] of built.outputs.entries()) {
+    const doc = parseDocument(file, [html, md][i]);
+    assert.ok(doc.strongs.some((s) => s.text === '검색' && s.context === 'label'));
+    const { diagnostics } = await runChecks({ kind: doc.kind, file, doc }, 'static');
+    assert.deepEqual(diagnostics.filter((d) => /^(STRUCT|DESIGN)-/.test(d.ruleId)), []);
+  }
+});
+
+test('only a bold text that opens an item and precedes a colon counts as a label', () => {
+  const strongs = (body) => parseDocument('x.html', `<!DOCTYPE html><html><body><main>${body}</main></body></html>`).strongs.map((s) => s.context);
+  assert.deepEqual(strongs('<ul><li><b>라벨</b>: 내용</li></ul>'), ['label']);
+  assert.deepEqual(strongs('<ul><li>앞 <b>강조</b>: 내용</li><li><b>강조</b> 내용</li><li><strong>강조</strong>: 내용</li></ul>'), ['body', 'body', 'body']);
+});
+
+test('hideTitle drops a table caption and nothing else', () => {
+  const report = fixture('perf');
+  const shown = renderHtml(report, profile);
+  report.tables[0].hideTitle = true;
+  const hidden = renderHtml(report, profile);
+  assert.match(shown, /<caption>/);
+  assert.equal(hidden, shown.replace(/<caption>.*?<\/caption>/, ''));
+});
+
+test('a STRUCT-009 directive drops action rows only for the named action', async () => {
+  const report = bothFormats(fixture('perf'));
+  const placed = report.sections.flatMap((s) => s.subsections).find((sub) => sub.actionRef !== undefined).actionRef;
+  const action = report.actions.find((a) => a.id === placed);
+  report.recommendationRefs = [];
+  delete action.effect;
+  delete action.status;
+  const refused = await buildReport(workspace(report));
+  assert.ok(refused.diagnostics.some((d) => d.ruleId === 'STRUCT-009'));
+  report.directives.push({ id: 'd-rows', instruction: '예상 효과와 현황을 빼라', kind: 'preserve', rules: ['STRUCT-009'], refs: [placed] });
+  const built = await buildReport(workspace(report));
+  assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
+});
+
+test('diagramsFirst puts the diagram right under the subsection title in both formats', async () => {
+  const report = bothFormats(fixture('flow'));
+  const sub = report.sections.flatMap((s) => s.subsections).find((s) => s.diagramRefs?.length);
+  sub.diagramsFirst = true;
+  const built = await buildReport(workspace(report));
+  assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
+  const [html, md] = built.outputs.map((file) => readFileSync(file, 'utf8'));
+  assert.match(html, /<\/h3>\n<figure/);
+  assert.match(md, /\n### [^\n]+\n\n```mermaid\n/);
+});
+
+test('an empty summary is refused unless a STRUCT-003 directive records the request', async () => {
+  const report = bothFormats(fixture('perf'));
+  report.summaryRefs = [];
+  const refused = await buildReport(workspace(report));
+  assert.ok(refused.diagnostics.some((d) => d.ruleId === 'STRUCT-003'));
+  report.directives.push({ id: 'd-summary', instruction: '요약 절을 없애라', kind: 'preserve', rules: ['STRUCT-003'], refs: [report.sections[0].id] });
+  const built = await buildReport(workspace(report));
+  assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
+  for (const file of built.outputs) assert.doesNotMatch(readFileSync(file, 'utf8'), /(<h3>|### )요약/);
+});
+
+test('a trailing command is a code block, a strong name is bold and the action chip can follow the items', async () => {
+  const report = bothFormats(fixture('perf'));
+  report.entities.push({ id: 'cmd', text: 'Get-Service app-*', kind: 'command' }, { id: 'adm', text: '관리자 권한', kind: 'name', strong: true });
+  const finding = report.findings.find((f) => f.actionRefs.length);
+  const home = report.sections.flatMap((s) => s.subsections).find((s) => s.actionRef === finding.actionRefs[0]);
+  if (home.findingRefs.includes(finding.id)) {
+    home.findingRefs = home.findingRefs.filter((id) => id !== finding.id);
+    report.sections[0].subsections.push({ id: 'sub-steps', title: '실행 순서', findingRefs: [finding.id] });
+  }
+  finding.items = ['1. {e:adm} 창에서 상태 확인 {e:cmd}', '2. {e:cmd} 결과가 비면 아래 링크 참고'];
+  finding.actionAfterItems = true;
+  const built = await buildReport(workspace(report));
+  assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
+  const [html, md] = built.outputs.map((file) => readFileSync(file, 'utf8'));
+  assert.match(html, /<li><b>관리자 권한<\/b> 창에서 상태 확인<pre><code>Get-Service app-\*<\/code><\/pre><\/li>/);
+  assert.match(html, /<li><code>Get-Service app-\*<\/code> 결과가 비면 아래 링크 참고<br><span class="jump">/);
+  assert.match(md, /1\. \*\*관리자 권한\*\* 창에서 상태 확인\n\n {5}```\n {5}Get-Service app-\*\n {5}```/);
+  assert.match(md, /2\. `Get-Service app-\*` 결과가 비면 아래 링크 참고 → 대응: \[/);
+});
+
+test('hideSources leaves the sources section out of both formats', async () => {
+  const report = bothFormats(fixture('perf'));
+  report.document.hideSources = true;
+  const built = await buildReport(workspace(report));
+  assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
+  for (const file of built.outputs) assert.doesNotMatch(readFileSync(file, 'utf8'), /\d+\\?\. 출처/);
+});

@@ -210,9 +210,7 @@ export function flowMermaid(diagram, report) {
   const label = (node) => oneLine(entities.get(node.entityRef)?.text ?? '').replace(/["`]/g, (ch) => (ch === '"' ? '#quot;' : '#96;'));
   return [
     '```mermaid',
-    '---',
-    `title: ${JSON.stringify(oneLine(diagram.title))}`,
-    '---',
+    ...(diagram.hideTitle ? [] : ['---', `title: ${JSON.stringify(oneLine(diagram.title))}`, '---']),
     'flowchart LR',
     ...diagram.nodes.map((node) => `  ${key.get(node.id)}["${label(node)}"]`),
     ...diagram.edges.map((edge) => `  ${key.get(edge.from)} --> ${key.get(edge.to)}`),

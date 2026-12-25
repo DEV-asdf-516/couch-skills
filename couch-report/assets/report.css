@@ -16,6 +16,9 @@ a { color: inherit; text-decoration: underline; }
 .jump a::after { content: ""; position: absolute; inset: 0; }
 .jump:hover, .jump:focus-within { border-color: var(--ink); }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans KR", monospace; font-size: 0.92em; padding: 0 0.2em; border-radius: 3px; background: var(--code-bg); overflow-wrap: anywhere; word-break: break-all; }
+pre { margin: 4px 0 8px; white-space: pre-wrap; }
+pre code { display: block; padding: 8px 12px; font-size: 0.88em; }
+td pre { min-width: 220px; }
 q { quotes: "“" "”"; }
 .table-wrap { overflow-x: auto; margin: 0 0 var(--block-space); }
 table { border-collapse: collapse; }
@@ -29,7 +32,7 @@ dt, dd { margin: 0; padding: var(--cell-padding); border-right: 1px solid var(--
 dt { font-weight: 700; }
 dd ul { margin: 0; }
 figcaption { color: var(--muted); font-size: var(--size-meta); margin-bottom: 4px; }
-figure svg { display: block; width: 100%; max-width: var(--chart-max-width); height: auto; color: var(--ink); }
+figure > svg { display: block; width: 100%; max-width: var(--chart-max-width); height: auto; color: var(--ink); }
 figure img { display: block; max-width: 100%; height: auto; }
 .flow-narrow { display: none; }
 @media (max-width: 519px) {

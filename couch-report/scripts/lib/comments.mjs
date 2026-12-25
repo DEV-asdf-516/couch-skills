@@ -7,5 +7,5 @@ const asset = (name) => readFileSync(new URL(`../../assets/${name}`, import.meta
 
 export function reportCommentsScript() {
   const css = JSON.stringify(asset('comments.css')).replace(/</g, '\\u003c');
-  return `\n${commentsScript()}${asset('comments.js').replace('__COUCH_REPORT_COMMENTS_CSS__', () => css)}`;
+  return `\n${asset('copy.js')}${commentsScript()}${asset('comments.js').replace('__COUCH_REPORT_COMMENTS_CSS__', () => css)}`;
 }

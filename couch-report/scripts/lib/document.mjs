@@ -315,7 +315,9 @@ function htmlInline(m, nodes, lines, context, astPath) {
         const inner = [[]];
         htmlInline(m, node.childNodes, inner, context, path);
         const unit = makeUnit(m, inner.flat(), path);
-        m.strongs.push({ text: unit ? unit.text.trim() : '', context, ...at, astPath: path });
+        const next = nodes[i + 1];
+        const label = node.tagName === 'b' && i === 0 && next?.nodeName === '#text' && next.value.startsWith(':');
+        m.strongs.push({ text: unit ? unit.text.trim() : '', context: label ? 'label' : context, ...at, astPath: path });
       }
       htmlInline(m, node.childNodes, lines, context, path);
     }
@@ -336,7 +338,7 @@ function htmlItem(m, li, astPath) {
     .flatMap((list, k) => list.childNodes.filter((n) => n.tagName === 'li').map((n, j) => htmlItem(m, n, `${astPath}/list[${k}]/li[${j}]`)));
   const all = units(m, lines, astPath);
   const text = all.filter((u) => !JUMP.test(u.text.trim()));
-  return { field: null, units: text, jump: text.length < all.length, sub, links: m.links.slice(linkStart), ...m.position(li.sourceCodeLocation.startOffset), astPath };
+  return { field: null, units: text, jump: text.length < all.length || sub.some((s) => s.jump), sub, links: m.links.slice(linkStart), ...m.position(li.sourceCodeLocation.startOffset), astPath };
 }
 
 function htmlBlocks(m, parent, astPath) {

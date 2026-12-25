@@ -241,7 +241,7 @@ Report examples set JSON pointers on the example report in scripts/lib/rules.mjs
 - applies to: report, metric, calculation, markdown, html
 - stage: static, severity: error, fixable: no
 - scope: 보고서 입력에서는 key로 지정한 수치의 원문이 수치와 단위만 담는지와 지표나 계산이 있을 때 key 수치가 하나 이상 있는지 판정함. 문서에서는 본문의 strong, b, 굵게 표시가 수치와 단위만 담는지 판정함.
-- exclusions: 제목, 표 헤더, 정의 목록 라벨과 조치 라벨의 굵기는 허용함.
+- exclusions: 제목, 표 헤더, 정의 목록 라벨, 조치 라벨, 목록 항목에서 콜론 앞에 오는 라벨의 굵기는 허용함. 사용자가 강조하라고 해서 strong 으로 등록한 대상 이름의 굵기는 허용함.
 - fail: `"- 처리 시간 **크게 줄어든 상태**\n"` (markdown)
 - pass: `"- 처리 시간 **240ms** 감소\n"` (markdown)
 

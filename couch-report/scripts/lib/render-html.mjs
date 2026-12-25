@@ -7,7 +7,7 @@ import { svgDataUri } from './mermaid.mjs';
 import { evaluateCalculation } from './data.mjs';
 import { emphasis as documentEmphasis } from './design.mjs';
 import { fontFaceCss } from './fonts.mjs';
-import { isStepList, parseSentence, projectSentence, stripStep } from './report.mjs';
+import { isStepList, parseSentence, projectSentence, splitLabel, stripStep } from './report.mjs';
 
 const asset = (name) => readFileSync(new URL(`../../assets/${name}`, import.meta.url), 'utf8');
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
@@ -48,7 +48,7 @@ export function sentenceSegments(text, report) {
       case 'calculation':
         return { ...segment, key: byId('calculations', segment.id).key === true };
       case 'entity':
-        return { ...segment, code: byId('entities', segment.id).kind === 'identifier' };
+        return { ...segment, code: byId('entities', segment.id).kind !== 'name', strong: byId('entities', segment.id).strong === true };
       case 'link': {
         const source = byId('sources', segment.id);
         return { ...segment, href: source.url ?? source.file };
@@ -59,6 +59,12 @@ export function sentenceSegments(text, report) {
         return segment;
     }
   });
+}
+
+export function splitCommand(text, report) {
+  const match = /^([\s\S]*?)\s*\{e:([A-Za-z0-9_.-]+)\}$/.exec(text);
+  const entity = match && report.entities.find((e) => e.id === match[2]);
+  return entity?.kind === 'command' ? { text: match[1], command: entity.text } : { text, command: null };
 }
 
 export function summaryText(item, report) {
@@ -91,7 +97,10 @@ function inline(text, report, { bold = true } = {}) {
   return sentenceSegments(text, report)
     .map((s) => {
       if (s.kind === 'metric' || s.kind === 'calculation') return bold && s.key ? `<strong>${esc(s.text)}</strong>` : esc(s.text);
-      if (s.kind === 'entity') return s.code ? `<code>${esc(s.text)}</code>` : esc(s.text);
+      if (s.kind === 'entity') {
+        const shown = s.code ? `<code>${esc(s.text)}</code>` : esc(s.text);
+        return bold && s.strong ? `<b>${shown}</b>` : shown;
+      }
       if (s.kind === 'link') return `<a href="${esc(s.href)}">${esc(s.text)}</a>`;
       if (s.kind === 'quote') return `<q>${esc(s.text)}</q>`;
       return esc(s.text);
@@ -101,26 +110,40 @@ function inline(text, report, { bold = true } = {}) {
 
 const jump = (label, home) => `<span class="jump"><span>${label}</span><a href="#${home.anchor}">${esc(`${home.number}. ${home.sub.title}`)}</a></span>`;
 const list = (items, at = () => '', tag = 'ul') => (items.length ? `<${tag}>${items.map((item, i) => `<li${at(i)}>${item}</li>`).join('')}</${tag}>` : '');
-const itemList = (items = [], report) =>
-  isStepList(items) ? list(items.map((item) => inline(stripStep(item), report)), undefined, 'ol') : list(items.map((item) => inline(item, report)));
+function withCommand(text, report, options) {
+  const { text: lead, command } = splitCommand(text, report);
+  return `${inline(lead, report, options)}${command === null ? '' : `<pre><code>${esc(command)}</code></pre>`}`;
+}
+
+function itemText(text, report) {
+  const { label, body } = splitLabel(text);
+  return label === null ? withCommand(body, report) : `<b>${inline(label, report, { bold: false })}</b>: ${withCommand(body, report)}`;
+}
+
+function itemList(items = [], report, tail = '') {
+  const steps = isStepList(items);
+  const shown = items.map((item, i) => itemText(steps ? stripStep(item) : item, report) + (i === items.length - 1 ? tail : ''));
+  return list(shown, undefined, steps ? 'ol' : 'ul');
+}
+const captionOf = ({ title, hideTitle }, tag) => (hideTitle ? '' : `<${tag}>${esc(title)}</${tag}>`);
 
 function table(t, report, mark) {
   const head = t.columns.map((c) => `<th>${esc(c.label)}</th>`).join('');
   const prose = t.columns.some((c) => c.kind === 'text');
   const cellClass = { metric: ' class="num"', text: ' class="text"', label: prose ? ' class="label"' : '' };
   const rows = t.rows.map(
-    (row) => `<tr${mark(`tables/${t.id}/rows/${row.id}`)}>${row.cells.map((cell, k) => `<td${cellClass[t.columns[k]?.kind] ?? ''}>${inline(cell, report, { bold: false })}</td>`).join('')}</tr>`,
+    (row) => `<tr${mark(`tables/${t.id}/rows/${row.id}`)}>${row.cells.map((cell, k) => `<td${cellClass[t.columns[k]?.kind] ?? ''}>${withCommand(cell, report, { bold: false })}</td>`).join('')}</tr>`,
   );
-  return `<div class="table-wrap"${mark(`tables/${t.id}`)}><table><caption>${esc(t.title)}</caption><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  return `<div class="table-wrap"${mark(`tables/${t.id}`)}><table>${captionOf(t, 'caption')}<thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
 function actionList(action, report, mark) {
   const lines = [action.do, ...ACTION_EXTRA.filter(([key]) => action[key] !== undefined).map(([key, label]) => `${label}: ${action[key]}`)];
   const fields = [
-    ['do', '조치', lines.map((line) => inline(line, report)).join('<br>')],
-    ['effect', effectLabel(action), inline(action.effect.sentence, report)],
+    ['do', '조치', lines.map((line) => inline(line, report)).join('<br>') + itemList(action.items, report)],
+    ...(action.effect ? [['effect', effectLabel(action), inline(action.effect.sentence, report)]] : []),
     ...(action.conditions?.length ? [['conditions', '산정 조건', list(action.conditions.map((c) => inline(c, report)))]] : []),
-    ['status', '현황', inline(action.status, report)],
+    ...(action.status ? [['status', '현황', inline(action.status, report)]] : []),
   ];
   return `<dl>${fields.map(([field, label, value]) => `<dt>${label}</dt><dd${mark(`actions/${action.id}/${field}`)}>${value}</dd>`).join('')}</dl>`;
 }
@@ -138,7 +161,7 @@ function body(report, profile, mark, media) {
   const find = (collection, id) => report[collection].find((item) => item.id === id);
   const out = [`<h1${mark('document/name')}>${esc(report.document.name)}</h1>`];
   if (report.document.meta.length) out.push(`<p class="meta"${mark('document/meta')}>${report.document.meta.map((m) => esc(`${m.label}: ${m.value}`)).join(' · ')}</p>`);
-  out.push('<h3>요약</h3>', list(report.summaryRefs.map((item) => inline(summaryText(item, report), report)), (i) => mark(`summaryRefs/${report.summaryRefs[i].ref}`)));
+  if (report.summaryRefs.length) out.push('<h3>요약</h3>', list(report.summaryRefs.map((item) => inline(summaryText(item, report), report)), (i) => mark(`summaryRefs/${report.summaryRefs[i].ref}`)));
   if (report.recommendationRefs.length) out.push(
     '<h3>권장 조치안</h3>',
     `<ol>${report.recommendationRefs
@@ -153,13 +176,20 @@ function body(report, profile, mark, media) {
     for (const home of subsections) {
       const { sub } = home;
       out.push(`<h3 id="${home.anchor}"${mark(`subsections/${sub.id}`)}>${esc(`${home.number}. ${sub.title}`)}</h3>`);
+      const figures = (sub.diagramRefs ?? []).map((id) => {
+        const diagram = diagramsOf(report).find((d) => d.id === id);
+        const drawing = diagram.kind === 'mermaid' ? mermaidPicture(diagram, report, media) : flowSvg(diagram, report, profile);
+        return `<figure${mark(`diagrams/${id}`)}>${captionOf(diagram, 'figcaption')}${drawing}</figure>`;
+      });
+      if (sub.diagramsFirst) out.push(...figures);
       (sub.paragraphs ?? []).forEach((paragraph, k) => out.push(`<p${mark(`subsections/${sub.id}/paragraphs/${k}`)}>${paragraph.map((text) => inline(text, report)).join('<br>')}</p>`));
       const findings = (sub.findingRefs ?? []).map((id) => {
         const f = find('findings', id);
         const target = homes.get(f.actionRefs[0]);
         const lines = [f.claim, ...f.conditions].map((text) => inline(text, report));
-        if (target && target !== home) lines.push(jump('조치', target));
-        return lines.join('<br>') + itemList(f.items, report);
+        const chip = target && target !== home ? `<br>${jump('조치', target)}` : '';
+        const below = f.actionAfterItems && f.items?.length;
+        return lines.join('<br>') + (below ? '' : chip) + itemList(f.items, report, below ? chip : '');
       });
       out.push(list(findings, (i) => mark(`findings/${sub.findingRefs[i]}`)));
       for (const id of sub.tableRefs ?? []) out.push(table(find('tables', id), report, mark));
@@ -167,11 +197,7 @@ function body(report, profile, mark, media) {
         const chart = find('charts', id);
         out.push(`<figure${mark(`charts/${id}`)}><figcaption>${esc(chart.title)}</figcaption>${chartSvg(chart, report, profile)}</figure>`);
       }
-      for (const id of sub.diagramRefs ?? []) {
-        const diagram = diagramsOf(report).find((d) => d.id === id);
-        const drawing = diagram.kind === 'mermaid' ? mermaidPicture(diagram, report, media) : flowSvg(diagram, report, profile);
-        out.push(`<figure${mark(`diagrams/${id}`)}><figcaption>${esc(diagram.title)}</figcaption>${drawing}</figure>`);
-      }
+      if (!sub.diagramsFirst) out.push(...figures);
       for (const id of sub.imageRefs ?? []) {
         const image = imagesOf(report).find((img) => img.id === id);
         const loaded = media.images?.get(id);
@@ -181,7 +207,7 @@ function body(report, profile, mark, media) {
       if (sub.actionRef !== undefined) out.push(actionList(find('actions', sub.actionRef), report, mark));
     }
   }
-  if (report.sources.length) {
+  if (report.sources.length && !report.document.hideSources) {
     out.push(`<h2 id="${sources.anchor}">${sources.number}. 출처</h2>`);
     out.push(
       list(

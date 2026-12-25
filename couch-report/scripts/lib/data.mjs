@@ -164,10 +164,10 @@ export function preservation({ report, baseline }) {
 export function registration({ report, graph }) {
   const found = [];
   const names = report.entities.map((e) => e.text);
-  const stepFindings = new Set(report.findings.flatMap((f, i) => (isStepList(f.items) ? [i] : [])));
+  const stepOwners = new Set(['findings', 'actions'].flatMap((key) => report[key].flatMap((x, i) => (isStepList(x.items) ? [`/${key}/${i}/items/`] : []))));
   for (const { pointer, role, text } of sentenceFields(report)) {
     if (role === 'cell') continue;
-    const stepped = role === 'item' && stepFindings.has(Number(pointer.split('/')[2]));
+    const stepped = role === 'item' && stepOwners.has(pointer.slice(0, pointer.lastIndexOf('/') + 1));
     for (const node of parseSentence(stepped ? stripStep(text) : text)) {
       if (node.type !== 'text') continue;
       if (/\p{Nd}/u.test(node.value)) found.push({ pointer, message: `number typed as text in "${node.value.trim()}"; use a {m:ID} or {c:ID} token`, field: pointer.split('/').findLast((k) => !/^\d+$/.test(k)) });
