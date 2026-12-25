@@ -1,0 +1,287 @@
+[
+  {
+    "id": "DATA-001",
+    "principle": "meaning-preservation",
+    "purpose": "freeze 기준 목록의 보호 수치, 고유명사, finding이 변경, 소실, 대상 변경 없이 남게 함.",
+    "appliesTo": [
+      "report",
+      "metric",
+      "entity",
+      "finding"
+    ],
+    "stage": "static",
+    "checker": "data.preservation",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "같은 원문, 값, 단위, 기간, 대상의 수치나 같은 원문 이름이 다른 ID로 남으면 구조 이동과 중복 제거로 허용함."
+    ],
+    "scope": "기준 목록과 현재 report.json의 원문, 값, 부호, 단위, 기간, 대상, 이름 표기를 비교함. 원자료 자체의 진실성은 판정하지 않음.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/metrics/0/value": "250",
+              "/metrics/0/raw": "250ms"
+            },
+            "before": {}
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {},
+            "before": {}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "DATA-002",
+    "principle": "meaning-preservation",
+    "purpose": "문장의 수치와 고유명사를 자유 문자열 대신 출처나 계산식이 등록된 참조로 표시함.",
+    "appliesTo": [
+      "report",
+      "claim",
+      "condition",
+      "item",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "metric",
+      "calculation"
+    ],
+    "stage": "static",
+    "checker": "data.registration",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "표 셀의 숫자는 DATA-004에서 판정함.",
+      "참조 토큰 안의 값과 이름은 검사하지 않음.",
+      "한 주장의 items 전체가 1부터 차례로 붙은 'N. ' 번호로 시작하면 그 번호는 순서 표시로 보고 판정하지 않음."
+    ],
+    "scope": "문장 텍스트 노드의 숫자, 등록된 고유명사 원문의 문자열 포함, sourceRef와 from이 모두 없는 수치, 등록되지 않은 계산 입력을 판정함. 숫자 없이 쓴 수량 표현은 판정하지 않음.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/actions/0/status": "대상 3건 미적용"
+            }
+          }
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/actions/0/do": "정산 배치 조회 결과 캐시 적용"
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "DATA-003",
+    "principle": "meaning-preservation",
+    "purpose": "계산의 단위, 기간, 대상 호환성과 집계 관계, 분모, 가중치, 반올림 결과를 검사함.",
+    "appliesTo": [
+      "report",
+      "calculation",
+      "metric"
+    ],
+    "stage": "static",
+    "checker": "data.calculations",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "axis period 비교는 기간 차이를, axis group 비교는 대상 차이를 허용함.",
+      "ratio는 단위가 다른 입력을 허용함."
+    ],
+    "scope": "정확한 십진 분수로 계산하고 연산별 호환성, partOf와 중복 ID에 의한 중복 합산, 가산성, 0 분모, 가중치 개수, from 수치와 반올림 결과의 일치를 판정함. 지표 정의의 의미 적합성은 판정하지 않음.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/metrics/1/unit": "s",
+              "/metrics/1/raw": "180s"
+            }
+          }
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/metrics/1/partOf": "m1",
+              "/calculations/-": {
+                "id": "c2",
+                "op": "sum",
+                "inputs": [
+                  "m1",
+                  "m2"
+                ],
+                "axis": "period",
+                "unit": "ms",
+                "round": {
+                  "places": 0,
+                  "mode": "half-up"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "DATA-004",
+    "principle": "meaning-preservation",
+    "purpose": "요약, 표, 차트, 조치 효과에 표시한 같은 수치가 하나의 참조에서 나오게 함.",
+    "appliesTo": [
+      "report",
+      "table",
+      "metric"
+    ],
+    "stage": "static",
+    "checker": "data.consistency",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "요약과 조치 효과 문장의 숫자는 DATA-002에서 판정함."
+    ],
+    "scope": "참조 대신 숫자를 적은 표 셀과 대상, 기간, 단위가 같지만 값이 다른 수치를 판정함. 차트 항목은 스키마상 참조만 받음.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/tables/0/rows/0/cells/1": "240"
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "DATA-005",
+    "principle": "meaning-preservation",
+    "purpose": "추정값을 확정값으로 바꾸거나 산정 조건을 지운 수정을 거부함.",
+    "appliesTo": [
+      "report",
+      "finding",
+      "metric"
+    ],
+    "stage": "static",
+    "checker": "data.certainty",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "확실성을 낮추는 수정과 조건 추가는 허용함."
+    ],
+    "scope": "unverified, conditional, estimated, observed 순서로 확실성이 높아진 수정과 기준 목록의 finding 조건 삭제를 판정함. 조건 문구의 의미 변경은 판정하지 않음.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {},
+            "before": {
+              "/findings/0/certainty": "estimated"
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {},
+            "before": {}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "DATA-006",
+    "principle": "meaning-preservation",
+    "purpose": "출처 ID와 원문 위치, 스냅샷 해시를 네트워크 없이 해석할 수 있게 함.",
+    "appliesTo": [
+      "report",
+      "source",
+      "metric",
+      "entity",
+      "quote"
+    ],
+    "stage": "static",
+    "checker": "data.sources",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "로컬 파일이 없는 출처의 행 위치는 범위를 판정하지 않음."
+    ],
+    "scope": "알 수 없는 sourceRef, 없는 스냅샷 파일, sha256 불일치, 형식이 잘못된 URL, 파일 범위를 넘는 행 위치를 판정함. 링크가 존재한다는 사실을 주장의 입증으로 기록하지 않음.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/sources/0/url": "https://exa mple"
+            }
+          }
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/sources/0/snapshot": "snapshots/absent-run-log.csv"
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        }
+      ]
+    }
+  }
+]

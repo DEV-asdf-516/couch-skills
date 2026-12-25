@@ -1,0 +1,182 @@
+{
+  "document": {
+    "name": "처리 성능 점검",
+    "meta": [
+      {
+        "label": "기간",
+        "value": "2026-10 ~ 2026-11"
+      }
+    ],
+    "lang": "ko",
+    "profile": "default",
+    "output": {
+      "formats": [
+        "html"
+      ],
+      "target": "file",
+      "theme": "light"
+    }
+  },
+  "sources": [
+    {
+      "id": "s1",
+      "title": "처리 기록",
+      "file": "data/run-log.csv",
+      "locator": "rows 2-41"
+    }
+  ],
+  "entities": [
+    {
+      "id": "e1",
+      "text": "정산 배치",
+      "kind": "name"
+    }
+  ],
+  "metrics": [
+    {
+      "id": "m1",
+      "raw": "240ms",
+      "value": "240",
+      "unit": "ms",
+      "period": "2026-10",
+      "subject": "e1",
+      "sourceRef": "s1",
+      "certainty": "observed",
+      "key": true
+    },
+    {
+      "id": "m2",
+      "raw": "180ms",
+      "value": "180",
+      "unit": "ms",
+      "period": "2026-11",
+      "subject": "e1",
+      "sourceRef": "s1",
+      "certainty": "observed",
+      "key": true
+    }
+  ],
+  "calculations": [
+    {
+      "id": "c1",
+      "op": "pctChange",
+      "inputs": [
+        "m1",
+        "m2"
+      ],
+      "axis": "period",
+      "unit": "%",
+      "round": {
+        "places": 0,
+        "mode": "half-up"
+      },
+      "display": "abs"
+    }
+  ],
+  "findings": [
+    {
+      "id": "f1",
+      "kind": "status",
+      "claim": "{e:e1} 평균 처리 시간 {m:m1}에서 {m:m2}로 {c:c1} 감소",
+      "conditions": [],
+      "certainty": "observed",
+      "evidenceRefs": [
+        "m1",
+        "m2",
+        "c1"
+      ],
+      "actionRefs": [
+        "a1"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "a1",
+      "title": "조회 결과 캐시 적용",
+      "kind": "direct",
+      "do": "{e:e1} 조회 결과 캐시 적용",
+      "effect": {
+        "kind": "time",
+        "sentence": "처리 시간 추가 단축"
+      },
+      "conditions": [],
+      "status": "미적용",
+      "findingRefs": [
+        "f1"
+      ],
+      "entityRefs": [
+        "e1"
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "id": "perf",
+      "title": "처리 성능",
+      "subsections": [
+        {
+          "id": "perf-time",
+          "title": "처리 시간",
+          "findingRefs": [
+            "f1"
+          ],
+          "actionRef": "a1",
+          "tableRefs": [
+            "t1"
+          ],
+          "chartRefs": []
+        }
+      ]
+    }
+  ],
+  "summaryRefs": [
+    {
+      "ref": "f1"
+    }
+  ],
+  "recommendationRefs": [
+    "a1"
+  ],
+  "tables": [
+    {
+      "id": "t1",
+      "title": "기간별 처리 시간",
+      "columns": [
+        {
+          "id": "period",
+          "label": "기간",
+          "kind": "label"
+        },
+        {
+          "id": "time",
+          "label": "평균 처리 시간",
+          "kind": "metric"
+        }
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "cells": [
+            "이전 기간",
+            "{m:m1}"
+          ]
+        },
+        {
+          "id": "r2",
+          "cells": [
+            "최근 기간",
+            "{m:m2}"
+          ]
+        }
+      ],
+      "findingRefs": [
+        "f1"
+      ]
+    }
+  ],
+  "charts": [],
+  "diagrams": [],
+  "quotes": [],
+  "directives": []
+}

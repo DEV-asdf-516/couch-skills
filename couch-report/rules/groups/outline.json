@@ -1,0 +1,222 @@
+[
+  {
+    "id": "STRUCT-005",
+    "principle": "role-separation",
+    "purpose": "본문 헤딩에 주제명을 쓰고 선언형 종결, 근거 없는 우열 표현, 수치를 쓴 기사형 제목을 쓰지 않음.",
+    "appliesTo": [
+      "report",
+      "heading",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.headings",
+    "severity": "error",
+    "fixable": true,
+    "exclusions": [
+      "번호는 렌더러가 생성하므로 fix가 위치와 맞는 번호 접두를 지움."
+    ],
+    "scope": "절과 하위 절 제목의 선언형 종결, 등록된 우열 표현, 숫자, 기사형 문장 부호를 판정함. 주제명의 적절성은 판정하지 않음.",
+    "patterns": [
+      {
+        "re": "(?:다|함|됨|음|임|요)[.!?]?$",
+        "roles": [
+          "heading"
+        ]
+      },
+      {
+        "re": "최고|최적|최상|압도적|탁월|획기적|혁신적|완벽",
+        "roles": [
+          "heading"
+        ]
+      },
+      {
+        "re": "\\p{Nd}",
+        "roles": [
+          "heading"
+        ]
+      },
+      {
+        "re": "[!?…\"“”「」]|\\.\\.\\.",
+        "roles": [
+          "heading"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "heading",
+          "value": "처리 시간이 크게 줄었음"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "heading",
+          "value": "처리 시간"
+        }
+      ]
+    }
+  },
+  {
+    "id": "STRUCT-012",
+    "principle": "reading-unit",
+    "purpose": "문장 경계를 문장 요소 단위로 저장해 표시 화면에서 줄바꿈으로 드러냄.",
+    "appliesTo": [
+      "report",
+      "claim",
+      "condition",
+      "item",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.sentenceBoundaries",
+    "severity": "error",
+    "fixable": true,
+    "exclusions": [
+      "소수점, 버전 번호, 번호 목록, URL, 괄호 안은 문장 경계로 보지 않음."
+    ],
+    "scope": "한 문장 요소에 둘 이상의 문장이 있는 경우를 판정함. fix는 조건 목록처럼 배열인 필드만 요소로 나눔.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "condition",
+          "value": "재시도 실행 제외. 야간 실행 기준"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "condition",
+          "value": "버전 v1.2.3 기준 (평균 3.5초. 표본 기준)"
+        }
+      ]
+    }
+  },
+  {
+    "id": "STRUCT-001",
+    "principle": "role-separation",
+    "purpose": "H1을 하나만 두고 문서 이름으로 씀.",
+    "appliesTo": [
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.titleCount",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "감사 문서와 빌드 결과의 H1 개수를 판정함. 보고서 입력은 렌더러가 문서 이름으로 H1을 하나 만듦.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "markdown",
+          "value": "# 처리 성능\n\n# 처리 시간\n"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "markdown",
+          "value": "# 처리 성능 점검\n\n기간: 2026-10\n\n### 요약\n\n- 처리 시간 **25%** 감소\n\n### 권장 조치안\n\n1. 캐시 적용\\\n   예상 효과: 대기 시간 단축\\\n   상세: [1-1. 처리 시간](#t)\n\n## 1. 처리 성능\n\n<a id=\"t\"></a>\n### 1-1. 처리 시간\n\n- 처리 시간 **240ms** → 대응: [1-1. 처리 시간](#t)\n\n* **조치**: 캐시 적용\n* **예상 효과**: 대기 시간 단축\n* **현황**: 미적용\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "STRUCT-003",
+    "principle": "role-separation",
+    "purpose": "제목과 메타 다음을 요약 H3와 불릿, 조치가 있을 때만 권장 조치안 H3와 번호 목록, 본문 순서로 구성함.",
+    "appliesTo": [
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.frontOrder",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "첫 H2 앞 블록의 종류와 순서를 판정함. 요약 문장의 품질은 문체 규칙에서 다룸.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "markdown",
+          "value": "# 처리 성능\n\n기간: 2026-10\n\n## 1. 처리 시간\n"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "markdown",
+          "value": "# 처리 성능 점검\n\n기간: 2026-10\n\n### 요약\n\n- 처리 시간 **25%** 감소\n\n### 권장 조치안\n\n1. 캐시 적용\\\n   예상 효과: 대기 시간 단축\\\n   상세: [1-1. 처리 시간](#t)\n\n## 1. 처리 성능\n\n<a id=\"t\"></a>\n### 1-1. 처리 시간\n\n- 처리 시간 **240ms** → 대응: [1-1. 처리 시간](#t)\n\n* **조치**: 캐시 적용\n* **예상 효과**: 대기 시간 단축\n* **현황**: 미적용\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "STRUCT-004",
+    "principle": "reading-unit",
+    "purpose": "본문 H2는 N., 하위 H3는 N-M. 형식의 연속 번호로 씀.",
+    "appliesTo": [
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.numbering",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "요약과 권장 조치안 H3는 본문 번호 대상이 아님."
+    ],
+    "scope": "본문 H2와 H3 제목 앞 번호가 순서와 일치하는지 판정함.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "markdown",
+          "value": "## 처리 성능\n\n### 1-2. 처리 시간\n"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "markdown",
+          "value": "## 1. 처리 성능\n\n### 1-1. 처리 시간\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "STRUCT-011",
+    "principle": "role-separation",
+    "purpose": "출처 상세와 링크 목록을 문서 끝에 둠.",
+    "appliesTo": [
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.sourcesLast",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "출처, 참고, 근거로 시작하는 H2 뒤에 다른 H2가 있는지 판정함.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "markdown",
+          "value": "## 1. 출처\n\n- 실행 기록\n\n## 2. 처리 성능\n"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "markdown",
+          "value": "## 1. 처리 성능\n\n## 2. 출처\n"
+        }
+      ]
+    }
+  }
+]

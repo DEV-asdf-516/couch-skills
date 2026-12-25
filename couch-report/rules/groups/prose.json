@@ -1,0 +1,617 @@
+[
+  {
+    "id": "PROSE-001",
+    "principle": "reading-unit",
+    "appliesTo": [
+      "report",
+      "claim",
+      "condition",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.prosePatterns",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "인용 토큰과 고유명사 토큰 안의 문구는 검사하지 않음."
+    ],
+    "scope": "등록된 합니다체, 해요체 종결 목록이 문장 끝이나 문장 경계 앞에 오면 혼용 여부와 무관하게 오류로 판정함. 목록은 모든 종결을 망라하지 않으며 명사 종결의 문법적 완전성은 보증하지 않음.",
+    "patterns": [
+      {
+        "use": "formal-ending",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ]
+      },
+      {
+        "use": "polite-ending",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "claim",
+          "value": "{e:e1} 평균 처리 시간이 줄었습니다"
+        },
+        {
+          "kind": "sentence",
+          "role": "status",
+          "value": "캐시 적용 전이에요"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "claim",
+          "value": "{e:e1} 평균 처리 시간 감소"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PROSE-002",
+    "principle": "reader-focus",
+    "appliesTo": [
+      "report",
+      "claim",
+      "summary",
+      "effect",
+      "status",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.prosePatterns",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "조건 필드의 제외 범위, 표본 기간, 추정 조건은 검사하지 않음."
+    ],
+    "scope": "finding 주장, 요약, 효과, 현황 문장에서 등록된 작성 작업 동사와 완료 표현의 결합을 판정함. 작업 보고인지 대상 상태인지의 의미 판단은 등록 패턴 밖에서 하지 않음.",
+    "patterns": [
+      {
+        "use": "authoring-verb",
+        "roles": [
+          "claim",
+          "summary",
+          "effect",
+          "status",
+          "paragraph"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "claim",
+          "value": "재시도 실행 시간을 제외함"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "condition",
+          "value": "재시도 실행 제외"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PROSE-003",
+    "principle": "reader-focus",
+    "appliesTo": [
+      "report",
+      "claim",
+      "condition",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.prosePatterns",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "양쪽에 수치 참조가 있는 실제 대비 문장은 허용함.",
+      "조건부 조치의 조건과 실행 문장의 부정어는 허용함.",
+      "조건 필드의 부정 조건은 허용함."
+    ],
+    "scope": "등록된 부정 대조, 방어형 부정 종결, 면책 표현을 판정함. 대비가 독자에게 필요한지의 의미 판단은 하지 않음.",
+    "patterns": [
+      {
+        "use": "negated-contrast",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ],
+        "unless": [
+          "contrastWithRefs",
+          "conditionalAction"
+        ]
+      },
+      {
+        "use": "defensive-denial",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ],
+        "unless": [
+          "conditionalAction",
+          "inConditionField"
+        ]
+      },
+      {
+        "use": "disclaimer",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ],
+        "unless": [
+          "inConditionField"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "claim",
+          "value": "{e:e1} 지연은 일시적 현상이 아니라 구조적 원인"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "claim",
+          "value": "{m:m1}이 아니라 {m:m2} 기준 비교"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PROSE-004",
+    "principle": "explicit-condition",
+    "appliesTo": [
+      "report",
+      "claim",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.prosePatterns",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "대상과 얻을 정보를 적은 조사 행동은 등록 패턴에 걸리지 않으면 허용함.",
+      "미확인 같은 상태 표현은 금지하지 않음."
+    ],
+    "scope": "검토, 확인, 판단 동사의 연쇄와 검토 필요류 종결을 판정함. 조치가 실제로 충분히 구체적인지는 판정하지 않음.",
+    "patterns": [
+      {
+        "use": "review-chain",
+        "roles": [
+          "claim",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ]
+      },
+      {
+        "use": "review-ending",
+        "roles": [
+          "claim",
+          "action",
+          "effect",
+          "summary",
+          "paragraph"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "action",
+          "value": "{e:e1} 처리 방식 검토 후 판단"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "action",
+          "value": "{e:e1} 단계별 처리 기록 확인"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PROSE-005",
+    "principle": "reader-focus",
+    "appliesTo": [
+      "report",
+      "claim",
+      "condition",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.prosePatterns",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "등록된 자기 평가 표현을 판정함. 근거의 실제 신뢰도는 판정하지 않음.",
+    "patterns": [
+      {
+        "use": "self-praise",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "claim",
+          "value": "면밀하게 분석한 결과 {e:e1} 처리 시간 감소"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "claim",
+          "value": "{e:e1} 평균 처리 시간 감소"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PROSE-006",
+    "principle": "reader-focus",
+    "appliesTo": [
+      "report",
+      "claim",
+      "condition",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.prosePatterns",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "등록된 지시 노출 표현을 판정함. 등록되지 않은 우회 표현은 판정 범위 밖임.",
+    "patterns": [
+      {
+        "use": "instruction-leak",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "summary",
+          "value": "요청에 따라 개조식으로 정리한 처리 현황"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "summary",
+          "value": "{e:e1} 평균 처리 시간 감소"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PROSE-007",
+    "principle": "no-idle-repetition",
+    "appliesTo": [
+      "report",
+      "claim",
+      "condition",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.prosePatterns",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "목록 개수 해설과 아래, 다음 같은 구조 지시 표현을 판정함. 구조 해설의 필요성은 판정하지 않음.",
+    "patterns": [
+      {
+        "use": "structure-pointer",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ]
+      },
+      {
+        "use": "item-count",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "summary",
+          "value": "권장 조치는 세 가지"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "summary",
+          "value": "{e:e1} 평균 처리 시간 감소"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PROSE-008",
+    "principle": "no-idle-repetition",
+    "appliesTo": [
+      "report",
+      "claim",
+      "condition",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.proseRepetition",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "요약과 상세처럼 역할이 다른 재사용은 허용함.",
+      "조건 필드와 표 셀은 반복 검사에서 제외함.",
+      "차트 대체 설명은 반복 검사에서 제외함."
+    ],
+    "scope": "동일 역할의 동일 표시 문자열, 동일 역할의 동일 수치 참조 묶음, 등록된 반복 예고 표현을 판정함. 자유 서술의 의미 중복은 판정하지 않음.",
+    "patterns": [
+      {
+        "use": "repeat-notice",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ],
+        "unless": [
+          "sharedRefSummary",
+          "chartAltText"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "status",
+          "value": "앞서 설명한 바와 같이 미적용"
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/summaryRefs/0/summary": "{e:e1} 처리 시간 감소",
+              "/summaryRefs/-": {
+                "ref": "m1",
+                "summary": "{e:e1} 처리 시간 감소"
+              }
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PROSE-009",
+    "principle": "reading-unit",
+    "appliesTo": [
+      "report",
+      "claim",
+      "condition",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.prosePatterns",
+    "severity": "error",
+    "fixable": true,
+    "exclusions": [
+      "고유명사 토큰 안의 중간점은 검사하지 않음."
+    ],
+    "scope": "일반 서술 문장의 중간점을 판정함. fix는 참조나 짧은 명사 목록을 나누는 중간점만 쉼표로 바꾸고 나머지는 재작성 진단으로 남김.",
+    "patterns": [
+      {
+        "use": "middle-dot",
+        "roles": [
+          "claim",
+          "condition",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "action",
+          "value": "{e:e1} 조회·집계 결과 캐시 적용"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "action",
+          "value": "{e:e1} 조회, 집계 결과 캐시 적용"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PROSE-010",
+    "principle": "explicit-condition",
+    "appliesTo": [
+      "report",
+      "claim",
+      "action",
+      "effect",
+      "status",
+      "summary",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.prosePatterns",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "조건 필드와 조건부 조치의 when은 검사하지 않음."
+    ],
+    "scope": "조건 표지어가 한 문장에 두 번 이상 나오는 경우를 판정함. 조건 하나의 적절성은 판정하지 않음.",
+    "patterns": [
+      {
+        "use": "stacked-condition",
+        "roles": [
+          "claim",
+          "action",
+          "effect",
+          "status",
+          "summary",
+          "paragraph"
+        ],
+        "unless": [
+          "inConditionField"
+        ]
+      }
+    ],
+    "examples": {
+      "fail": [
+        {
+          "kind": "sentence",
+          "role": "claim",
+          "value": "재시도 제외, 야간 실행 기준 {e:e1} 평균 처리 시간 {m:m1}"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "sentence",
+          "role": "condition",
+          "value": "재시도 제외, 야간 실행 기준"
+        }
+      ]
+    }
+  }
+]

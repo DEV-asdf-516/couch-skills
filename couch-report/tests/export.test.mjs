@@ -57,6 +57,25 @@ test('export writes out/ and a record that check accepts', () => {
   assert.deepEqual(result.states, { staticCheck: 'PASS', outputIntegrity: 'PASS', renderCheck: 'PASS' });
 });
 
+test('a Markdown-only export tracks rule groups and each shared comment source', () => {
+  const pkg = packageCopy();
+  const report = fixture();
+  report.document.output = { ...report.document.output, formats: ['md'], target: 'artifact' };
+  const ws = workspace(report);
+  assert.equal(cli(['freeze', ws.path], { pkg }).code, 0);
+  const run = cli(['export', ws.path], { pkg });
+  assert.equal(run.code, 0, run.stdout);
+  assert.equal(integrity(ws, { pkg }).status, 'ok');
+  const { inputs } = JSON.parse(readFileSync(ws.record, 'utf8'));
+  const groups = readdirSync(join(pkg, 'rules/groups')).map((name) => join('rules/groups', name));
+  for (const file of [...groups, ...['replies.js', 'editor.js', 'composer.js'].map((name) => join('../couch-comments', name))]) {
+    assert.ok(inputs[`package:${file}`], file);
+  }
+  const changed = join(pkg, 'rules/groups/data.json');
+  writeFileSync(changed, readFileSync(changed, 'utf8') + '\n');
+  assert.equal(integrity(ws, { pkg }).states.outputIntegrity, 'FAIL');
+});
+
 test('check rejects every changed input, rule, asset or output and ignores inserted pass claims', () => {
   const pkg = packageCopy();
   const ws = exported({ pkg });

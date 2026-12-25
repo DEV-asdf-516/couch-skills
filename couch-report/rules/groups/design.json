@@ -1,0 +1,384 @@
+[
+  {
+    "id": "DESIGN-001",
+    "principle": "meaningful-emphasis",
+    "purpose": "한글을 지원하는 산세리프 한 벌을 본문, 제목, 수치에 씀.",
+    "appliesTo": [
+      "html"
+    ],
+    "stage": "static",
+    "checker": "design.fontFamily",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "sans-serif 일반명은 허용함."
+    ],
+    "scope": "CSS font-family와 font 선언의 세리프 서체를 판정함. 실제 로딩된 서체는 렌더 검사에서 판정함.",
+    "patterns": {
+      "serif": "\\bserif\\b|georgia|times|garamond|batang|바탕|myeongjo|명조|noto serif"
+    },
+    "examples": {
+      "fail": [
+        {
+          "kind": "html",
+          "value": "<style>body{font-family:Georgia,serif}</style><p>기간</p>"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "html",
+          "value": "<style>body{font-family:\"Noto Sans KR\",sans-serif}</style><p>기간</p>"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DESIGN-002",
+    "principle": "reading-unit",
+    "purpose": "본문 최대 너비 820px의 단일 컬럼으로 배치함.",
+    "appliesTo": [
+      "html"
+    ],
+    "stage": "static",
+    "checker": "design.layoutWidth",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "정의 목록과 표의 열은 허용함."
+    ],
+    "scope": "820px을 넘는 max-width, 다단, float, 정의 목록과 표 밖의 grid 열을 판정함. 실제 너비는 렌더 검사에서 판정함.",
+    "patterns": {
+      "maxWidth": 820
+    },
+    "examples": {
+      "fail": [
+        {
+          "kind": "html",
+          "value": "<style>body{max-width:1200px}</style><p>기간</p>"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "html",
+          "value": "<style>body{max-width:820px}</style><p>기간</p>"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DESIGN-003",
+    "principle": "reading-unit",
+    "purpose": "좁은 화면에서 고정 여백을 뺀 가용 너비에 맞춤.",
+    "appliesTo": [
+      "html"
+    ],
+    "stage": "static",
+    "checker": "design.narrowFit",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "표, 이미지, 코드 블록은 자체 스크롤로 허용함."
+    ],
+    "scope": "320px을 넘는 고정 width와 min-width를 판정함. 실제 넘침은 렌더 검사에서 판정함.",
+    "patterns": {
+      "minViewport": 320
+    },
+    "examples": {
+      "fail": [
+        {
+          "kind": "html",
+          "value": "<style>main{width:960px}</style><main>기간</main>"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "html",
+          "value": "<style>main{width:100%}</style><main>기간</main>"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DESIGN-004",
+    "principle": "meaningful-emphasis",
+    "purpose": "흰 바탕과 무채색 본문을 씀.",
+    "appliesTo": [
+      "html"
+    ],
+    "stage": "static",
+    "checker": "design.neutralPalette",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "차트의 의미 색은 CHART 규칙에서 다룸."
+    ],
+    "scope": "크림색 계열 배경과 본문 요소의 유채색 글자색을 판정함. 대비는 렌더 검사에서 판정함.",
+    "patterns": {
+      "textElements": [
+        "html",
+        "body",
+        "p",
+        "li",
+        "dd",
+        "dt",
+        "td",
+        "th",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "main",
+        "article",
+        "section",
+        "div"
+      ]
+    },
+    "examples": {
+      "fail": [
+        {
+          "kind": "html",
+          "value": "<style>body{background:#fdf6e3}</style><p>기간</p>"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "html",
+          "value": "<style>body{background:#ffffff;color:#1a1a1a}</style><p>기간</p>"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DESIGN-005",
+    "principle": "meaningful-emphasis",
+    "purpose": "본문 강조를 지정된 핵심 수치와 붙은 단위에만 씀.",
+    "appliesTo": [
+      "report",
+      "metric",
+      "calculation",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "render-html.emphasis",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "제목, 표 헤더, 정의 목록 라벨, 조치 라벨, 목록 항목에서 콜론 앞에 오는 라벨의 굵기는 허용함.",
+      "사용자가 강조하라고 해서 strong 으로 등록한 대상 이름의 굵기는 허용함."
+    ],
+    "scope": "보고서 입력에서는 key로 지정한 수치의 원문이 수치와 단위만 담는지와 지표나 계산이 있을 때 key 수치가 하나 이상 있는지 판정함. 문서에서는 본문의 strong, b, 굵게 표시가 수치와 단위만 담는지 판정함.",
+    "patterns": {
+      "metric": "^[-+]?\\p{Nd}[\\p{Nd},.]*\\s?(?:%|[A-Za-z]{1,4}|[가-힣]{1,3})?$"
+    },
+    "examples": {
+      "fail": [
+        {
+          "kind": "markdown",
+          "value": "- 처리 시간 **크게 줄어든 상태**\n"
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/metrics/0/raw": "처리 시간이 크게 줄어든 상태"
+            }
+          }
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/metrics/0/key": false,
+              "/metrics/1/key": false
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "markdown",
+          "value": "- 처리 시간 **240ms** 감소\n"
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "DESIGN-006",
+    "principle": "meaningful-emphasis",
+    "purpose": "제목, 표 헤더, 정의 목록 라벨에만 역할에 필요한 굵기를 씀.",
+    "appliesTo": [
+      "html"
+    ],
+    "stage": "static",
+    "checker": "design.weights",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "제목, th, dt, strong, b 밖의 굵은 font-weight 선언을 판정함.",
+    "patterns": {
+      "boldElements": [
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "th",
+        "dt",
+        "strong",
+        "b"
+      ]
+    },
+    "examples": {
+      "fail": [
+        {
+          "kind": "html",
+          "value": "<style>p{font-weight:700}</style><p>기간</p>"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "html",
+          "value": "<style>th,dt{font-weight:700}</style><p>기간</p>"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DESIGN-007",
+    "principle": "reading-unit",
+    "purpose": "수치 비교표와 조치 정의 목록에 행과 열의 경계를 표시함.",
+    "appliesTo": [
+      "html"
+    ],
+    "stage": "static",
+    "checker": "design.gridLines",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "표와 정의 목록이 있을 때 th, td 또는 dt, dd에 테두리 선언이 있는지 판정함. 실제 선 표시는 렌더 검사에서 판정함.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "html",
+          "value": "<table><tr><th>기간</th></tr><tr><td>이전</td></tr></table>"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "html",
+          "value": "<style>th,td{border:1px solid #d9d9d9}</style><table><tr><th>기간</th></tr><tr><td>이전</td></tr></table>"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DESIGN-008",
+    "principle": "meaningful-emphasis",
+    "purpose": "제목 위 라벨, 왼쪽 강조 띠, KPI 숫자 타일, 배경 박스, 장식 의사 요소를 쓰지 않음.",
+    "appliesTo": [
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "design.decoration",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "프로필 구분선 색의 dt, dd, th, td 격자선은 강조 띠로 보지 않음.",
+      "html, body, 표의 배경과 테마 바탕색과 같은 배경은 허용함.",
+      "인라인 code의 배경은 프로필 테마의 code 배경색과 같을 때만 허용함."
+    ],
+    "scope": "클래스명과 무관하게 CSS 선언과 요소 구조로 판정함. 선택자 매칭은 마지막 단순 선택자 기준이며 동적 DOM은 범위 밖임.",
+    "patterns": {
+      "kpiText": "^[-+]?\\p{Nd}[\\p{Nd},.]*\\s?[%A-Za-z가-힣]{0,4}$"
+    },
+    "examples": {
+      "fail": [
+        {
+          "kind": "html",
+          "value": "<style>li{border-left:4px solid #22aa66}</style><ul><li>기간</li></ul>"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "html",
+          "value": "<style>dt,dd{border:1px solid #d9d9d9}</style><dl><dt>조치</dt><dd>캐시 적용</dd></dl>"
+        },
+        {
+          "kind": "html",
+          "value": "<style>code{background:#f2f2f2}</style><p><code>job_id</code></p>"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DESIGN-009",
+    "principle": "meaningful-emphasis",
+    "purpose": "그라데이션, 그림자, 발광, 배경 장식, 애니메이션을 쓰지 않음.",
+    "appliesTo": [
+      "html"
+    ],
+    "stage": "static",
+    "checker": "design.effects",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "CSS 변수와 의사 요소를 포함한 선언 값의 gradient, shadow, glow filter, animation, transition, keyframes를 판정함.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "html",
+          "value": "<style>.x{box-shadow:0 1px 4px #333333}</style><p class=\"x\">기간</p>"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "html",
+          "value": "<style>.x{border:1px solid #d9d9d9}</style><p class=\"x\">기간</p>"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DESIGN-010",
+    "principle": "meaningful-emphasis",
+    "purpose": "자유 CSS 주입, 외부 스타일, 스크립트와 이벤트 속성을 허용하지 않음.",
+    "appliesTo": [
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "design.scripts",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "스크립트는 실행하지 않고 위치만 보고함.",
+      "target 이 artifact 인 출력에 렌더러가 넣는 댓글 스크립트는 패키지의 원본과 글자까지 같을 때만 허용함."
+    ],
+    "scope": "script, 이벤트 속성, javascript URL, 외부 스타일시트와 @import, iframe, object, embed를 범위 밖 항목으로 보고함. 동적으로 만들어지는 DOM은 검사 범위 밖임.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "html",
+          "value": "<p onclick=\"go()\">기간</p>"
+        }
+      ],
+      "pass": [
+        {
+          "kind": "html",
+          "value": "<p>기간</p>"
+        }
+      ]
+    }
+  }
+]

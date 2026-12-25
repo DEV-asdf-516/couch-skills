@@ -1,0 +1,338 @@
+[
+  {
+    "id": "PROSE-011",
+    "principle": "action-link",
+    "purpose": "조치를 연결한 현황과 원인 finding은 그 조치의 findingRefs에도 이름이 올라 있어야 함. 조치가 없는 finding도 허용함.",
+    "appliesTo": [
+      "report",
+      "finding",
+      "action"
+    ],
+    "stage": "static",
+    "checker": "structure.findingActions",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "메타정보와 출처 목록에는 대응 조치를 요구하지 않음.",
+      "존재하지 않는 조치 참조는 STRUCT-013에서만 보고함."
+    ],
+    "scope": "참조한 조치의 findingRefs에 해당 finding이 없거나, 조치의 findingRefs 또는 entityRefs가 빈 경우를 판정함. actionRefs가 빈 finding은 허용함. 조치 내용이 현황을 실제로 바꿀 수 있는지는 판정하지 않음.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/actions/0/findingRefs": []
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/findings/0/actionRefs": []
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "STRUCT-007",
+    "principle": "action-link",
+    "purpose": "조치를 연결한 finding의 조치가 다른 하위 절에 있으면 HTML의 조치 칩 또는 Markdown의 → 대응: N-M. 제목 링크로 그 하위 절을 가리키게 함. 조치가 같은 하위 절에 있거나 조치가 없는 finding은 링크를 생략함.",
+    "appliesTo": [
+      "report",
+      "finding",
+      "subsection",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.actionLinks",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "finding이 참조한 조치가 어떤 하위 절의 actionRef도 아니거나 둘 이상의 하위 절에 배치된 경우를 판정함. 링크 문구와 번호는 렌더러가 절 ID와 순서에서 생성함.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/sections/0/subsections/0/actionRef": null
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "STRUCT-008",
+    "principle": "action-link",
+    "purpose": "권장 조치안의 각 항목에 예상 효과와 상세 절 링크를 포함함.",
+    "appliesTo": [
+      "report",
+      "action",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.recommendations",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "recommendationRefs의 조치에 effect가 없거나 상세 하위 절이 없는 경우를 판정함. 효과의 크기나 타당성은 판정하지 않음.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/actions/0/effect": null
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "STRUCT-009",
+    "principle": "explicit-condition",
+    "purpose": "조치 상세를 조치, 예상 절감 또는 예상 효과, 산정 조건, 현황의 정의 목록으로 구성할 필드를 갖춤.",
+    "appliesTo": [
+      "report",
+      "action",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.actionFields",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "산정 조건은 근거가 있을 때만 기재하므로 빈 목록을 허용함."
+    ],
+    "scope": "do, effect, status 누락과 조사 조치의 target, obtains, decides 누락, 조건부 조치의 when, then 누락을 판정함. 필드 내용의 구체성은 문체 규칙에서 다룸.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/actions/0/kind": "investigate"
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/actions/0/kind": "investigate",
+              "/actions/0/target": "{e:e1} 단계별 처리 기록",
+              "/actions/0/obtains": "단계별 소요 시간 분포",
+              "/actions/0/decides": "캐시 적용 단계 선택"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "STRUCT-010",
+    "principle": "role-separation",
+    "purpose": "표를 수치 비교용 열로 구성하고 데이터 셀에 설명 문장을 넣지 않음.",
+    "appliesTo": [
+      "report",
+      "table",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.tableCells",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [
+      "빈 셀은 값 없음으로 허용함.",
+      "고유명사 참조 하나로 된 셀은 라벨로 허용함."
+    ],
+    "scope": "metric 열의 셀은 수치 또는 수치 참조 하나, label 열의 셀은 그 밖에 짧은 라벨만 허용하고 행의 셀 수와 열 수의 일치를 판정함. text 열의 셀은 문장을 허용함.",
+    "patterns": {
+      "number": "^-?[0-9][0-9,]*(\\.[0-9]+)?$",
+      "sentence": "[.!?;:](\\s|$)",
+      "maxLabelLength": 20
+    },
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/tables/0/rows/0/cells/0": "이전 기간에는 처리 지연이 반복되어 별도 점검 필요함."
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "STRUCT-013",
+    "principle": "meaning-preservation",
+    "purpose": "존재하지 않는 참조, 중복 ID, 순환 집계와 순환 계산, 끊어진 앵커, 흐름도의 끊긴 간선과 고립 노드와 순환을 거부함.",
+    "appliesTo": [
+      "report",
+      "markdown",
+      "html"
+    ],
+    "stage": "static",
+    "checker": "structure.referenceIntegrity",
+    "severity": "error",
+    "fixable": false,
+    "exclusions": [],
+    "scope": "모든 참조 필드와 문장 참조 토큰의 대상 존재와 종류, 전체 ID의 유일성, partOf와 계산 입력의 순환, 흐름도 안의 노드 ID 중복과 간선 끝점, 간선 없는 노드, 자기 간선과 중복 간선, 순환을 판정함. 링크가 주장을 입증하는지는 판정하지 않음.",
+    "examples": {
+      "fail": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/findings/0/evidenceRefs": [
+                "m9"
+              ]
+            }
+          }
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/entities/-": {
+                "id": "m1",
+                "text": "보조 배치",
+                "kind": "name"
+              }
+            }
+          }
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/metrics/1/partOf": "m1",
+              "/metrics/0/partOf": "m2"
+            }
+          }
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/entities/-": {
+                "id": "e2",
+                "text": "보관 저장소",
+                "kind": "name"
+              },
+              "/diagrams/-": {
+                "id": "d1",
+                "title": "처리 흐름",
+                "kind": "flow",
+                "nodes": [
+                  {
+                    "id": "n1",
+                    "entityRef": "e1"
+                  },
+                  {
+                    "id": "n2",
+                    "entityRef": "e2"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "n1",
+                    "to": "n3"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "pass": [
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/entities/-": {
+                "id": "e2",
+                "text": "보관 저장소",
+                "kind": "name"
+              },
+              "/diagrams/-": {
+                "id": "d1",
+                "title": "처리 흐름",
+                "kind": "flow",
+                "nodes": [
+                  {
+                    "id": "n1",
+                    "entityRef": "e1"
+                  },
+                  {
+                    "id": "n2",
+                    "entityRef": "e2"
+                  }
+                ],
+                "edges": [
+                  {
+                    "from": "n1",
+                    "to": "n2"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+]

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
+import { pageShell } from '../../couch-review/scripts/page.mjs';
 import { commentsScript } from '../../couch-comments/load.mjs';
 import { parseDocument } from '../scripts/lib/document.mjs';
 import { renderHtml } from '../scripts/lib/render-html.mjs';
@@ -227,9 +228,7 @@ function reviewPage() {
   const fid = 'f0000000a';
   const hunks = [{ h: '@@ -1,3 +1,3 @@', ctx: '', lines: [[' ', 1, 1, 'one'], ['-', 2, 0, 'two'], ['+', 0, 2, 'TWO'], [' ', 3, 3, 'three']] }];
   const data = { generatedAt: AT, repo: 'sample', branch: 'main', head: 'abc1234', refs: null, context: [], files: [{ id: fid, path: 'a.txt', status: 'M', add: 1, del: 1, binary: false, hash: 'h1', hunks }] };
-  const html = readFileSync(join(root, '../couch-review/scripts/template.html'), 'utf8')
-    .replace('/*__COMMENTS__*/', () => commentsScript())
-    .replace('/*__DATA__*/', () => JSON.stringify(data));
+  const html = pageShell().replace('/*__DATA__*/', () => JSON.stringify(data));
   const file = join(dir, 'review.html');
   writeFileSync(file, `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${html}`);
   return { file, fid };

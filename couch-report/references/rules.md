@@ -1,7 +1,7 @@
 # couch-report rules 0.1.0
 
-Generated from rules/rules.json and ../couch-prose/rules.json by scripts/rules-doc.mjs. Do not edit by hand.
-Report examples set JSON pointers on the example report in scripts/lib/rules.mjs; null deletes, "-" appends.
+Generated from rules/rules.json, rules/groups/*.json and ../couch-prose/rules.json by scripts/rules-doc.mjs. Do not edit by hand.
+Report examples apply JSON pointers to rules/example-report.json. A null value deletes a field and "-" appends to an array.
 
 ## Principles
 
