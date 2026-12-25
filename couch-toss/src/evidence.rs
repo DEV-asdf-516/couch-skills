@@ -1,99 +1,25 @@
+mod artifacts;
+mod checks;
+
 use std::collections::BTreeSet;
-use std::fs::{self, OpenOptions};
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use couch_handover::model::Error;
-use couch_handover::output::write_output;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::outbound::{self, Approvals, sha256};
 use crate::protocol::{Artifact, ArtifactKind, Check, CheckStatus, Split};
-use crate::snapshot::{self, CodeState, Entry, Scope, Trees, capture};
+use crate::snapshot::{self, CodeState, Entry, Scope, Trees};
 use crate::store;
 
-const CHECKS: &str = "checks";
-const CHECK_SOURCE: &str = "couch-toss check";
+use artifacts::{artifact_id, read_artifact, split, write_artifact};
+use checks::CHECK_SOURCE;
+pub use checks::{CheckResult, check_file, run_check};
+
 const DATA_EXTENSIONS: [&str; 12] = [
     "json", "jsonl", "ndjson", "csv", "tsv", "log", "xml", "dat", "parquet", "sqlite", "db", "bin",
 ];
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CheckResult {
-    pub name: String,
-    pub command: Vec<String>,
-    pub exit_code: Option<i32>,
-    pub before: String,
-    pub after: String,
-    pub log: String,
-    pub sha256: String,
-    pub finished_at: u64,
-}
-
-impl CheckResult {
-    pub fn has_passed(&self) -> bool {
-        self.exit_code == Some(0) && self.before == self.after
-    }
-}
-
-pub fn check_file(run_id: &str, name: &str) -> String {
-    snapshot::run_path(run_id, &format!("{CHECKS}/{name}.json"))
-}
-
-pub fn run_check(scope: &Scope, name: &str, run_directory: &Path) -> Result<CheckResult, Error> {
-    let check = scope
-        .checks
-        .iter()
-        .find(|check| check.name == name)
-        .ok_or_else(|| {
-            Error::selection(
-                "CHECK_NOT_IN_SCOPE",
-                "the scope lists no check of this name",
-            )
-        })?;
-    let objects = snapshot::objects_directory(run_directory);
-    let before = capture(scope, &objects)?;
-
-    let log_failed = || Error::output("OUTPUT_FAILED", "the check log could not be written");
-    store::create_directory(&run_directory.join(CHECKS))?;
-    let log = format!("{CHECKS}/{name}-{}.log", Uuid::new_v4());
-    let output = OpenOptions::new()
-        .append(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(run_directory.join(&log))
-        .map_err(|_| log_failed())?;
-    let errors = output.try_clone().map_err(|_| log_failed())?;
-    let status = Command::new(&check.command[0])
-        .args(&check.command[1..])
-        .current_dir(&scope.root)
-        .stdin(Stdio::null())
-        .stdout(output)
-        .stderr(errors)
-        .status()
-        .map_err(|_| {
-            Error::source(
-                "CHECK_NOT_STARTED",
-                "the program of the check did not start",
-            )
-        })?;
-
-    let after = capture(scope, &objects)?;
-    let content = fs::read(run_directory.join(&log)).map_err(|_| log_failed())?;
-    Ok(CheckResult {
-        name: name.to_owned(),
-        command: check.command.clone(),
-        exit_code: status.code(),
-        before: before.tree,
-        after: after.tree,
-        log,
-        sha256: sha256(&content),
-        finished_at: store::unix_time(),
-    })
-}
 
 #[derive(Debug, Clone, Copy)]
 pub struct Submission<'a> {
@@ -413,78 +339,6 @@ fn is_data(path: &str, entry: &Entry) -> bool {
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(extension))
         })
-}
-
-fn artifact_id(material: &Material, hash: &str) -> String {
-    let prefix = match material.kind {
-        ArtifactKind::TestLog => "e",
-        _ => "a",
-    };
-    let identity = format!("{:?}\0{}\0{hash}", material.kind, material.path);
-    format!("{prefix}-{}", &sha256(identity.as_bytes())[..12])
-}
-
-fn write_artifact(
-    material: &Material,
-    bytes: &[u8],
-    part: Option<(usize, usize)>,
-    package: &Package,
-) -> Result<Artifact, Error> {
-    let hash = sha256(bytes);
-    let mut id = artifact_id(material, &hash);
-    let mut label = String::new();
-    if let Some((part, parts)) = part {
-        id = format!("{id}-{part}");
-        label = format!("part{part}of{parts}-");
-    }
-    let name = material.path.rsplit('/').next().unwrap_or_default();
-    let name: String = name
-        .chars()
-        .map(|c| match c.is_ascii_alphanumeric() || "._-".contains(c) {
-            true => c,
-            false => '_',
-        })
-        .collect();
-    let file = format!("{}-{id}-{label}{name}", package.request_id);
-    write_output(bytes, &package.directory.join(&file), true, &[])?;
-    Ok(Artifact {
-        id,
-        kind: material.kind,
-        path: material.path.clone(),
-        file,
-        bytes: bytes.len() as u64,
-        sha256: hash,
-        required: material.required,
-    })
-}
-
-fn read_artifact(directory: &Path, artifact: &Artifact) -> Result<Vec<u8>, Error> {
-    let bytes = fs::read(directory.join(&artifact.file)).map_err(|_| blocked_evidence())?;
-    if sha256(&bytes) != artifact.sha256 {
-        return Err(blocked_evidence());
-    }
-    Ok(bytes)
-}
-
-fn split(bytes: &[u8], most: u64) -> Vec<&[u8]> {
-    let most = usize::try_from(most).unwrap_or(usize::MAX);
-    let mut pieces = Vec::new();
-    let mut rest = bytes;
-    while rest.len() > most {
-        let line_end = rest[..most].iter().rposition(|byte| *byte == b'\n');
-        let is_start = |index: &usize| rest[*index] & 0b1100_0000 != 0b1000_0000;
-        let end = line_end
-            .map(|index| index + 1)
-            .or_else(|| (most.saturating_sub(3).max(1)..=most).rev().find(is_start))
-            .unwrap_or(most);
-        let (piece, next) = rest.split_at(end);
-        pieces.push(piece);
-        rest = next;
-    }
-    if !rest.is_empty() {
-        pieces.push(rest);
-    }
-    pieces
 }
 
 fn blocked_evidence() -> Error {
