@@ -14,8 +14,6 @@ to it mid-conversation is a tools edit that breaks caches and can 400.
 The proxy never retries and never falls back to a direct connection.
 Only counts, codes and timings are logged.
 """
-import datetime
-import glob
 import http.client
 import json
 import os
@@ -26,6 +24,14 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+
+# -I omits the script directory. Keep the installed helpers local to this import.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+try:
+    from couch_stats import stats as summarize
+    from couch_usage import Usage
+finally:
+    sys.path.pop(0)
 
 MAX_USES = int(os.environ.get("ADVISOR_MAX_USES", "1"))
 MAX_TOKENS = int(os.environ["ADVISOR_MAX_TOKENS"]) if os.environ.get("ADVISOR_MAX_TOKENS") else None
@@ -43,7 +49,6 @@ TLS = ssl.create_default_context(cafile=SYSTEM_CA if os.path.exists(SYSTEM_CA) e
 HOP_HEADERS = {"connection", "keep-alive", "transfer-encoding", "content-length", "host", "accept-encoding"}
 STARTED = time.time()
 LOG_LOCK = threading.Lock()
-USAGE_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 
 
 def rewrite_advisor(body):
@@ -66,99 +71,6 @@ def rewrite_advisor(body):
         # A lone surrogate cannot be UTF-8 encoded; \u escapes carry it unchanged.
         out = json.dumps(payload, separators=(",", ":")).encode()
     return out, payload.get("model")
-
-
-class Usage:
-    """Folds Messages API events into one record without keeping the stream."""
-
-    def __init__(self):
-        self.usage = None
-        self.attempts = 0
-        self.success = 0
-        self.errors = {}
-        self.truncated = 0
-        self.error_type = None
-        self.advisor_ms = 0
-        self.stopped = False
-        self.final_usage = False
-        self._delta_usage = False
-        self._advisor_stop_at = None
-        self._advisor_index = None
-
-    def event(self, ev, now):
-        kind = ev.get("type")
-        if kind == "message_start":
-            self.usage = (ev.get("message") or {}).get("usage") or self.usage
-        elif kind == "message_delta":
-            # message_delta usage is cumulative: replace, never add.
-            if ev.get("usage"):
-                self.usage = {**(self.usage or {}), **ev["usage"]}
-                self._delta_usage = True
-        elif kind == "content_block_start":
-            self.block((ev.get("content_block") or {}), ev.get("index"), now)
-        elif kind == "content_block_stop":
-            if self._advisor_index is not None and ev.get("index") == self._advisor_index:
-                self._advisor_stop_at = now
-                self._advisor_index = None
-        elif kind == "message_stop":
-            # message_delta can repeat mid-stream; usage is final only once the message stops.
-            self.stopped = True
-            self.final_usage = self._delta_usage
-        elif kind == "error":
-            self.error_type = (ev.get("error") or {}).get("type") or "unknown"
-            self.stopped = True
-
-    def block(self, block, index, now):
-        kind = block.get("type")
-        if kind == "server_tool_use" and block.get("name") == "advisor":
-            self.attempts += 1
-            self._advisor_index = index
-        elif kind == "advisor_tool_result":
-            content = block.get("content") or {}
-            if content.get("type") == "advisor_tool_result_error":
-                code = content.get("error_code") or "unknown"
-                self.errors[code] = self.errors.get(code, 0) + 1
-            else:
-                self.success += 1
-            if content.get("stop_reason") == "max_tokens":
-                self.truncated += 1
-            if self._advisor_stop_at is not None:
-                self.advisor_ms += int((now - self._advisor_stop_at) * 1000)
-                self._advisor_stop_at = None
-
-    def message(self, msg):
-        if msg.get("type") == "error":
-            self.error_type = (msg.get("error") or {}).get("type") or "unknown"
-            return
-        for block in msg.get("content") or []:
-            if isinstance(block, dict):
-                self.block(block, None, 0)
-        self.usage = msg.get("usage") or self.usage
-        self.final_usage = bool(msg.get("usage"))
-
-    def fields(self):
-        usage = self.usage or {}
-        executor = {k: usage.get(k) for k in USAGE_FIELDS}
-        advisor = {k: 0 for k in USAGE_FIELDS}
-        advisor_model = None
-        iterations = usage.get("iterations") or []
-        for it in iterations:
-            if it.get("type") == "advisor_message":
-                advisor_model = it.get("model") or advisor_model
-                for k in USAGE_FIELDS:
-                    advisor[k] += it.get(k) or 0
-        return {
-            "advisor_attempts": self.attempts,
-            "advisor_success": self.success,
-            "advisor_errors": self.errors or None,
-            "advisor_truncated": self.truncated,
-            "advisor_model": advisor_model,
-            "advisor_ms": self.advisor_ms if self.attempts else None,
-            "executor_tokens": executor if self.usage else None,
-            "advisor_tokens": advisor if any(it.get("type") == "advisor_message" for it in iterations) else None,
-            "api_error_type": self.error_type,
-            "usage_final": self.final_usage,
-        }
 
 
 def rotate_if_needed():
@@ -361,63 +273,8 @@ class Server(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-TOKEN_COLS = (("in", "input_tokens"), ("out", "output_tokens"), ("cr", "cache_read_input_tokens"),
-              ("cw", "cache_creation_input_tokens"))
-STATS_COLS = (["req", "att", "ok", "cap", "fail", "trunc"]
-              + [f"{who}_{col}" for who in ("ex", "adv") for col, _ in TOKEN_COLS]
-              + ["unk", "adv_unk", "http_err", "sse_err", "broken"])
-
-
 def stats(argv):
-    days = int(argv[argv.index("--days") + 1]) if "--days" in argv else 7
-    weekly = "--weekly" in argv
-    since = (datetime.date.today() - datetime.timedelta(days=days - 1)).isoformat()
-    rows = {}
-    for path in sorted(glob.glob(LOG_PATH + "*")):
-        with open(path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                try:
-                    r = json.loads(line)
-                except ValueError:
-                    continue
-                day = (r.get("ts") or "")[:10]
-                if day < since:
-                    continue
-                if weekly:
-                    y, w, _ = datetime.date.fromisoformat(day).isocalendar()
-                    day = f"{y}-W{w:02d}"
-                row = rows.setdefault(day, {c: 0 for c in STATS_COLS})
-                row["req"] += 1
-                row_attempts = r.get("advisor_attempts", r.get("advisor_calls", 0)) or 0
-                row["att"] += row_attempts
-                row["ok"] += r.get("advisor_success") or 0
-                errors = r.get("advisor_errors") or {}
-                row["cap"] += errors.get("max_uses_exceeded", r.get("max_uses_exceeded", 0)) or 0
-                row["fail"] += sum(v for k, v in errors.items() if k != "max_uses_exceeded")
-                row["trunc"] += r.get("advisor_truncated") or 0
-                status = r.get("status")
-                # v3 records could carry usage_final=true on a cut stream, so the outcome must agree too.
-                usage_final = r.get("outcome") == "ok" and r.get("usage_final", True)
-                # Results can arrive in a later request than their server_tool_use, so any advisor block counts.
-                advisor_seen = row_attempts or r.get("advisor_success") or errors or r.get("advisor_tokens")
-                if not usage_final and status is not None and status < 400:
-                    # Partial usage is unknown cost, not a lower bound worth summing.
-                    row["unk"] += 1
-                    row["adv_unk"] += 1 if advisor_seen else 0
-                elif usage_final:
-                    ex = r.get("executor_tokens") or {}
-                    adv = r.get("advisor_tokens") or {}
-                    # A successful advisor call is billed through usage.iterations; without it the cost is unknown.
-                    row["adv_unk"] += 1 if (r.get("advisor_success") and not adv) else 0
-                    for col, key in TOKEN_COLS:
-                        row["ex_" + col] += ex.get(key) or 0
-                        row["adv_" + col] += adv.get(key) or 0
-                row["http_err"] += 1 if (status is None or status >= 400) else 0
-                row["sse_err"] += 1 if (status is not None and status < 400 and r.get("api_error_type")) else 0
-                row["broken"] += 1 if r.get("outcome") in ("upstream_stream_broken", "stream_incomplete", "client_aborted") else 0
-    print("period      " + " ".join(f"{c:>9}" for c in STATS_COLS))
-    for key in sorted(rows):
-        print(f"{key:<11} " + " ".join(f"{rows[key][c]:>9}" for c in STATS_COLS))
+    summarize(argv, LOG_PATH)
 
 
 if __name__ == "__main__":
