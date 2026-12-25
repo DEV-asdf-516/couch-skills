@@ -101,7 +101,7 @@ Indented JSON with these fields in this order:
 | `tokens` | integer | tokens of the file |
 | `sha256` | string | SHA-256 of the file |
 
-To restore the document, append the `events` of all parts in order to `document`. Before anything is written, the parts are decoded, joined in this way and compared with the document. `restore` in `src/partition.rs` does this and checks the hashes. The command line has no option for it.
+To restore the document, append the `events` of all parts in order to `document`. Before anything is written, the parts are decoded, joined in this way and compared with the document. `restore` in `src/partition/manifest.rs` does this and checks the hashes. The command line has no option for it.
 
 ## Version policy
 
