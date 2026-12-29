@@ -56,5 +56,6 @@ render();
     if (first && !parseHash().line && !state.markArmed) goToMark(f);
     paintMarks(f);
   }, fail);
+  db.collection('reads').onSnapshot(receiveReads, fail);
   rerenderKeepingPlace();
 })();

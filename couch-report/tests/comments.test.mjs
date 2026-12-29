@@ -224,12 +224,12 @@ test('report: a failed save keeps the text, a draft survives a reload, a read-on
   await reader.close();
 });
 
-function reviewPage() {
+function reviewPage(lines = [[' ', 1, 1, 'one'], ['-', 2, 0, 'two'], ['+', 0, 2, 'TWO'], [' ', 3, 3, 'three']], name = 'review') {
   const fid = 'f0000000a';
-  const hunks = [{ h: '@@ -1,3 +1,3 @@', ctx: '', lines: [[' ', 1, 1, 'one'], ['-', 2, 0, 'two'], ['+', 0, 2, 'TWO'], [' ', 3, 3, 'three']] }];
-  const data = { generatedAt: AT, repo: 'sample', branch: 'main', head: 'abc1234', refs: null, context: [], files: [{ id: fid, path: 'a.txt', status: 'M', add: 1, del: 1, binary: false, hash: 'h1', hunks }] };
+  const hunks = [{ h: '@@ -1,3 +1,3 @@', ctx: '', lines }];
+  const data = { generatedAt: AT, repo: 'sample', branch: 'main', head: 'abc1234', refs: null, context: [], files: [{ id: fid, path: 'a.txt', status: 'M', add: lines.filter(([t]) => t === '+').length, del: lines.filter(([t]) => t === '-').length, binary: false, hash: 'h1', hunks }] };
   const html = pageShell().replace('/*__DATA__*/', () => JSON.stringify(data));
-  const file = join(dir, 'review.html');
+  const file = join(dir, `${name}.html`);
   writeFileSync(file, `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${html}`);
   return { file, fid };
 }
@@ -277,6 +277,102 @@ test('couch-review keeps its document shape, old replies, folds and line threads
     assert.deepEqual(errors, []);
     await close();
   }
+});
+
+const READ_LINES = [[' ', 1, 1, 'head'], ['-', 2, 0, 'old'], ['+', 0, 2, 'alpha'], ['+', 0, 3, ''], ['+', 0, 4, 'beta'], ['+', 0, 5, 'gamma'], [' ', 3, 6, 'tail'], ['+', 0, 7, 'far']];
+const readRows = (page) => page.locator('#diff .ln.read').evaluateAll((rows) => rows.map((r) => r.dataset.key));
+const allStored = (page) => page.evaluate(() => window.stored());
+
+test('couch-review: a changed line is marked read from a check that only shows on hover', async () => {
+  const { file, fid } = reviewPage(READ_LINES, 'reads-desktop');
+  const { page, errors, close } = await open(file, { user: null, hash: `#${fid}` });
+  await page.locator('.diff.can-read').waitFor();
+  await page.mouse.move(0, 0);
+  const row = (key) => page.locator(`#${fid}-${key}`);
+  assert.equal(await page.locator('.rd:visible').count(), 0);
+  assert.equal(await row('n1').locator('.rd').count(), 0, 'an unchanged line has no check');
+  assert.equal(await row('n3').locator('.rd').count(), 0, 'a blank line has no check');
+
+  await row('n2').hover();
+  assert.equal(await page.locator('.rd:visible').count(), 1);
+  await row('n2').locator('.rd').click();
+  await row('o2').hover();
+  await row('o2').locator('.rd').click();
+  assert.deepEqual(await readRows(page), ['o2', 'n2', 'n3']);
+  assert.equal(await page.locator('#rv-btn').textContent(), '확인 2/5');
+  assert.equal(await page.locator('.cc-composer').count(), 0);
+  await page.mouse.move(0, 0);
+  assert.equal(await page.locator('.rd:visible').count(), 0, 'nothing but the dimming stays on a read line');
+
+  for (const name of ['지운 줄', '좌우']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await row('n2').hover();
+    const [bm, rd] = await Promise.all(['.bm', '.rd'].map((c) => row('n2').locator(c).boundingBox()));
+    assert.ok(bm.x + bm.width <= rd.x + 0.5, `${name}: the check does not cover the bookmark`);
+    assert.ok((await readRows(page)).includes('n2'));
+  }
+  await row('n2').locator('.rd').click();
+  assert.deepEqual(await readRows(page), ['o2']);
+  await page.waitForFunction((id) => window.stored()[`reads/${id}`].lines.length === 1, fid);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('couch-review: on a phone the check opens from the line number and walks down the change', async () => {
+  const { file, fid } = reviewPage(READ_LINES, 'reads-phone');
+  const { page, errors, close } = await open(file, { user: null, device: PHONE, hash: `#${fid}` });
+  await page.locator('.diff.can-read').waitFor();
+  const row = (key) => page.locator(`#${fid}-${key}`);
+  assert.equal(await page.locator('.rd:visible').count(), 0);
+  await row('n2').locator('.n').tap();
+  for (const key of ['n2', 'n4', 'n5']) {
+    assert.equal(await page.locator('.rd:visible').count(), 1);
+    await row(key).locator('.rd').tap();
+  }
+  assert.equal(await page.locator('.rd:visible').count(), 0, 'it stops at the end of the change');
+  assert.deepEqual(await readRows(page), ['n2', 'n3', 'n4', 'n5']);
+  await row('n7').locator('.n').tap();
+  await row('n1').locator('.c').first().tap();
+  assert.equal(await page.locator('.rd:visible').count(), 0, 'tapping code puts the check away');
+  assert.ok(await fits(page));
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('couch-review: read lines follow their content after a republish and edited lines become unread', async () => {
+  const { file, fid } = reviewPage(READ_LINES, 'reads-before');
+  const first = await open(file, { user: null, hash: `#${fid}` });
+  await first.page.locator('.diff.can-read').waitFor();
+  for (const key of ['n2', 'n4', 'n5', 'n7']) {
+    await first.page.locator(`#${fid}-${key}`).hover();
+    await first.page.locator(`#${fid}-${key} .rd`).click();
+  }
+  await first.page.waitForFunction((id) => window.stored()[`reads/${id}`]?.lines.length === 4, fid);
+  const seed = await allStored(first.page);
+  await first.close();
+
+  const moved = [[' ', 1, 1, 'top'], [' ', 2, 2, 'head'], ['+', 0, 3, 'alpha'], ['+', 0, 4, 'beta'], ['+', 0, 5, 'GAMMA'], [' ', 3, 6, 'tail'], ['+', 0, 7, 'far']];
+  const next = await open(reviewPage(moved, 'reads-after').file, { user: null, seed, hash: `#${fid}` });
+  await next.page.locator('.diff.can-read').waitFor();
+  assert.deepEqual(await readRows(next.page), ['n3', 'n4', 'n7']);
+  await next.close();
+});
+
+test('couch-review: a refused read mark is taken back and said so, and no storage shows no check', async () => {
+  const { file, fid } = reviewPage(READ_LINES, 'reads-fail');
+  const refused = await open(file, { user: null, hash: `#${fid}` });
+  await refused.page.locator('.diff.can-read').waitFor();
+  await refused.page.evaluate(() => { window.failWrites = true; });
+  await refused.page.locator(`#${fid}-n2`).hover();
+  await refused.page.locator(`#${fid}-n2 .rd`).click();
+  await refused.page.getByText('읽은 줄을 저장하지 못했습니다').waitFor();
+  assert.deepEqual(await readRows(refused.page), []);
+  await refused.close();
+
+  const offline = await open(file, { claude: false, hash: `#${fid}` });
+  await offline.page.locator(`#${fid}-n2`).hover();
+  assert.equal(await offline.page.locator('.rd:visible').count(), 0);
+  await offline.close();
 });
 
 test('the copy button shows on hover, copies only the command and does not open the comment box', async () => {

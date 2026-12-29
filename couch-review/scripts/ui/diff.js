@@ -20,7 +20,7 @@ function renderFile(route) {
       f.status === 'D' || f.ctx || splits(f) ? null : el('button', { class: `btn${state.del ? ' on' : ''}`, type: 'button', onclick: toggleDel, title: '끄면 지운 줄 자리에 빨간 선만 남습니다' }, '지운 줄'),
       themeButton(),
       el('button', { class: 'btn', id: 'pin-btn', type: 'button', hidden: !resolveMark(f, state.marks[f.id]?.pin), onclick: () => goToMark(f, 'pin') }, '책갈피'),
-      f.ctx ? null : el('button', { class: `btn${done ? ' on' : ''}`, id: 'rv-btn', type: 'button', onclick: () => toggleReviewed(f), disabled: !state.db || state.readOnly }, done ? '✓ 확인함' : '확인'),
+      f.ctx ? null : el('button', { class: `btn${done ? ' on' : ''}`, id: 'rv-btn', type: 'button', onclick: () => toggleReviewed(f), disabled: !state.db || state.readOnly }, reviewLabel(f)),
     ),
     el('div', { class: 'bar-row' },
       el('span', { class: `st ${f.status}`, text: f.status }),
@@ -95,6 +95,7 @@ function renderFile(route) {
         },
       }));
     row.lastChild.innerHTML = BOOKMARK_ICON;
+    if (readIds(f).has(lineKey(side, line))) row.append(readButton(f, lineKey(side, line), row));
     const end = state.ranges[hi].get(i);
     const fd = el('span', { class: `fd${end === undefined ? '' : ' can'}`, 'aria-label': end === undefined ? null : '접기/펴기' });
     if (end !== undefined) fd.addEventListener('click', (e) => { e.stopPropagation(); toggleFold(f, hi, i); });
@@ -105,10 +106,11 @@ function renderFile(route) {
     if (split && t === ' ') { const mirror = code.cloneNode(true); mirror.classList.add('mirror'); row.append(mirror); }
     row.addEventListener('click', (e) => {
       if (NO_HOVER.matches && e.target.closest('.o, .n')) {
-        document.querySelectorAll('#diff .ln.bm-show').forEach((r) => { if (r !== row) r.classList.remove('bm-show'); });
+        hideLineButtons(row);
         row.classList.toggle('bm-show');
         return;
       }
+      hideLineButtons();
       const name = t === '-' || window.getSelection()?.toString() ? null : wordAt(e.clientX, e.clientY);
       if (!name || !openRefs(f, line, name, row)) openComposer(f, side, line, s, row);
     });
@@ -170,6 +172,7 @@ function renderFile(route) {
   comments.closeComposer();
   paintThreads(f);
   paintMarks(f);
+  paintReads(f);
 
   if (route.line) {
     const target = document.getElementById(`${f.id}-${route.side}${route.line}`);
