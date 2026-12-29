@@ -339,6 +339,100 @@ test('couch-review: on a phone the check opens from the line number and walks do
   await close();
 });
 
+const BLOCK_LINES = [
+  [' ', 1, 1, 'function kept() {'], ['-', 2, 0, '  old();'], ['+', 0, 2, '  a();'], [' ', 3, 3, '  same();'], ['+', 0, 4, '  b();'], [' ', 4, 5, '}'],
+  ['+', 0, 6, 'function added() {'], ['+', 0, 7, '  c();'], ['+', 0, 8, ''], ['+', 0, 9, '  d();'], ['+', 0, 10, '}'], ['+', 0, 11, 'last();'],
+];
+const center = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+
+test('couch-review: dragging the check marks the lines passed over and dragging from a read line clears them', async () => {
+  const { file, fid } = reviewPage(BLOCK_LINES, 'reads-drag');
+  const { page, errors, close } = await open(file, { user: null, hash: `#${fid}` });
+  await page.locator('.diff.can-read').waitFor();
+  const row = (key) => page.locator(`#${fid}-${key}`);
+  const drag = async (from, to) => {
+    await row(from).hover();
+    const a = await center(row(from).locator('.rd'));
+    const b = await center(row(to));
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(a.x, b.y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag('n2', 'n7');
+  assert.deepEqual(await readRows(page), ['n2', 'n4', 'n6', 'n7', 'n8']);
+  await drag('n7', 'n4');
+  assert.deepEqual(await readRows(page), ['n2']);
+  assert.equal(await page.locator('.rd-pick, .rd-from, .rd-dragging').count(), 0);
+  await row('n2').hover();
+  await row('n2').locator('.rd').click();
+  assert.deepEqual(await readRows(page), [], 'a plain click still works after a drag');
+
+  await page.getByRole('button', { name: '좌우', exact: true }).click();
+  await drag('n2', 'n6');
+  assert.deepEqual(await readRows(page), ['n2', 'n4', 'n6'], 'side by side keeps to the column it started in');
+  assert.equal(await page.locator('.cc-composer').count(), 0);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('couch-review: the check of an unchanged or folded header covers its whole block', async () => {
+  const { file, fid } = reviewPage(BLOCK_LINES, 'reads-block');
+  const { page, errors, close } = await open(file, { user: null, hash: `#${fid}` });
+  await page.locator('.diff.can-read').waitFor();
+  const row = (key) => page.locator(`#${fid}-${key}`);
+  const check = async (key) => { await row(key).hover(); await row(key).locator('.rd').click(); };
+  await check('n1');
+  assert.deepEqual(await readRows(page), ['o2', 'n2', 'n4']);
+  await check('n1');
+  assert.deepEqual(await readRows(page), []);
+
+  await check('n6');
+  assert.deepEqual(await readRows(page), ['n6'], 'an open changed header is one line');
+  await row('n6').locator('.fd').click();
+  await check('n6');
+  assert.deepEqual(await readRows(page), ['n6', 'n7', 'n8', 'n9', 'n10']);
+
+  await check('n1');
+  await check('n1');
+  await page.getByRole('button', { name: '지운 줄', exact: true }).click();
+  await check('n1');
+  await page.getByRole('button', { name: '지운 줄', exact: true }).click();
+  assert.ok(!(await readRows(page)).includes('o2'), 'a hidden deleted line is not marked');
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('couch-review: on a phone the check drags without scrolling the page and scrolls at the edge', async () => {
+  const lines = Array.from({ length: 80 }, (_, i) => ['+', 0, i + 1, `line ${i + 1}`]);
+  const { file, fid } = reviewPage(lines, 'reads-touch');
+  const { page, errors, close } = await open(file, { user: null, device: PHONE, hash: `#${fid}` });
+  await page.locator('.diff.can-read').waitFor();
+  const row = (key) => page.locator(`#${fid}-${key}`);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  await row('n2').locator('.n').tap();
+  const a = await center(row('n2').locator('.rd'));
+  const b = await center(row('n8'));
+  const before = await page.evaluate(() => window.scrollY);
+  await touch('touchStart', a.x, a.y);
+  for (let k = 1; k <= 6; k++) await touch('touchMove', a.x, a.y + ((b.y - a.y) * k) / 6);
+  await touch('touchEnd');
+  assert.equal(await page.evaluate(() => window.scrollY), before);
+  assert.deepEqual(await readRows(page), ['n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8']);
+  assert.equal(await row('n9').locator('.rd').isVisible(), true, 'the check moves on to the next line');
+
+  const c = await center(row('n9').locator('.rd'));
+  await touch('touchStart', c.x, c.y);
+  await touch('touchMove', c.x, 600);
+  await touch('touchMove', c.x, 630);
+  await page.waitForFunction((y) => window.scrollY > y + 200, before);
+  await touch('touchEnd');
+  assert.ok((await readRows(page)).length > 30);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('couch-review: read lines follow their content after a republish and edited lines become unread', async () => {
   const { file, fid } = reviewPage(READ_LINES, 'reads-before');
   const first = await open(file, { user: null, hash: `#${fid}` });

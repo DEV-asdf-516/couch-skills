@@ -49,6 +49,7 @@ function applyFolds() {
     else if (cls.contains('gap')) node.hidden = (cls.contains('l') ? node.nextElementSibling : node.previousElementSibling).hidden;
     else node.hidden = hide;
   }
+  paintReads(f);
 }
 function toggleFold(f, hi, i) {
   const k = `${f.id}:${hi}:${i}`;

@@ -58,30 +58,134 @@ function paintReads(f) {
   const above = { add: false, del: false };
   for (const row of diff.querySelectorAll('.ln')) {
     const kind = row.classList.contains('add') ? 'add' : row.classList.contains('del') ? 'del' : null;
+    const btn = row.querySelector('.rd');
+    if (btn) {
+      const span = rowSpan(f, row);
+      btn.setAttribute('aria-pressed', String(allRead(f, spanKeys(f, span))));
+      btn.setAttribute('aria-label', span.from === span.to ? '읽음' : '블록 읽음');
+    }
     if (!kind) { above.add = false; above.del = false; continue; }
     const id = ids.get(row.dataset.key);
     if (id) above[kind] = read.has(id);
     row.classList.toggle('read', above[kind]);
-    row.querySelector('.rd')?.setAttribute('aria-pressed', String(above[kind]));
   }
   const btn = $('#rv-btn');
   if (btn) btn.textContent = reviewLabel(f);
 }
-function readButton(f, key, row) {
+// 접기 범위는 닫는 괄호 줄을 남기므로, 블록을 통째로 읽을 때는 그 줄까지 넣는다.
+function blockEnd(lines, hi, i) {
+  const indent = (s) => s.match(/^[ \t]*/)[0].replace(/\t/g, '  ').length;
+  let end = state.ranges[hi].get(i);
+  for (let k = end + 1; k < lines.length; k++) {
+    const s = lines[k][3];
+    if (!s.trim()) continue;
+    if (!/^\s*[})\]][^{]*$/.test(s) || indent(s) !== indent(lines[i][3])) break;
+    end = k;
+  }
+  return end;
+}
+const lineAt = (row) => ({ hi: Number(row.dataset.h), i: Number(row.dataset.i) });
+const isBefore = (a, b) => a.hi < b.hi || (a.hi === b.hi && a.i < b.i);
+// 바뀌지 않은 머리줄과 접힌 머리줄은 블록 전체를, 나머지는 그 줄 하나를 가리킨다.
+function rowSpan(f, row) {
+  const at = lineAt(row);
+  const { lines } = f.hunks[at.hi];
+  const block = state.ranges[at.hi].has(at.i) && (lines[at.i][0] === ' ' || row.classList.contains('folded'));
+  return { from: at, to: block ? { hi: at.hi, i: blockEnd(lines, at.hi, at.i) } : at };
+}
+// 숨긴 지운 줄은 보지 않은 줄이라 넣지 않는다. mark 를 주면 그 쪽(+ 또는 -) 줄만 고른다.
+function spanKeys(f, { from, to }, mark) {
+  const ids = readIds(f);
+  const keys = [];
+  for (let hi = from.hi; hi <= to.hi; hi++) {
+    const { lines } = f.hunks[hi];
+    const last = hi === to.hi ? to.i : lines.length - 1;
+    for (let i = hi === from.hi ? from.i : 0; i <= last; i++) {
+      const [t, o, n] = lines[i];
+      if (t === ' ' || (t === '-' && hidesDel(f)) || (mark && t !== mark)) continue;
+      const key = lineKey(t === '-' ? 'o' : 'n', t === '-' ? o : n);
+      if (ids.has(key)) keys.push(key);
+    }
+  }
+  return keys;
+}
+const allRead = (f, keys) => keys.length > 0 && keys.every((key) => readSet(f).has(readIds(f).get(key)));
+
+function readButton(f, row) {
+  if (!spanKeys(f, rowSpan(f, row)).length) return null;
   const btn = el('button', {
     class: 'rd', type: 'button', 'aria-label': '읽음', 'aria-pressed': 'false',
     onkeydown: (e) => e.stopPropagation(),
+    onpointerdown: (e) => { if (e.button === 0) startReadDrag(f, row, btn, e); },
     onclick: (e) => {
       e.stopPropagation();
-      const on = !row.classList.contains('read');
-      setRead(f, readIds(f).get(key), on);
-      if (!NO_HOVER.matches) return;
-      hideLineButtons();
-      if (on) nextUnread(row)?.classList.add('rd-show');
+      if (readDragged) return;
+      const keys = spanKeys(f, rowSpan(f, row));
+      applyRead(f, keys, !allRead(f, keys), row);
     },
   });
   btn.innerHTML = CHECK_ICON;
   return btn;
+}
+function applyRead(f, keys, on, lastRow) {
+  setRead(f, keys.map((key) => readIds(f).get(key)), on);
+  if (!NO_HOVER.matches) return;
+  hideLineButtons();
+  if (on && lastRow.matches('.add, .del')) nextUnread(lastRow)?.classList.add('rd-show');
+}
+
+// ✓ 를 누른 채 끌면 지나간 줄을 한 번에 처리한다. 첫 줄이 안 읽은 줄이면 모두 읽음, 읽은 줄이면 모두 해제한다.
+let readDragged = false;
+function startReadDrag(f, row, btn, down) {
+  const startKeys = spanKeys(f, rowSpan(f, row));
+  const on = !allRead(f, startKeys);
+  const diff = $('#diff');
+  // 좌우 보기에서는 시작한 칸만 칠한다.
+  const mark = splits(f) && row.matches('.add, .del') ? (row.classList.contains('add') ? '+' : '-') : null;
+  let y = down.clientY;
+  let over = row;
+  let keys = startKeys;
+  let frame = 0;
+  readDragged = false;
+  btn.setPointerCapture(down.pointerId);
+  const track = () => {
+    const hit = document.elementFromPoint(down.clientX, y)?.closest('#diff .ln');
+    if (!hit || hit === over) return;
+    over = hit;
+    readDragged = true;
+    diff.classList.add('rd-dragging');
+    row.classList.add('rd-from');
+    const a = rowSpan(f, row);
+    const b = rowSpan(f, over);
+    keys = spanKeys(f, { from: isBefore(b.from, a.from) ? b.from : a.from, to: isBefore(a.to, b.to) ? b.to : a.to }, mark);
+    const picked = new Set(keys);
+    diff.querySelectorAll('.ln').forEach((r) => r.classList.toggle('rd-pick', picked.has(r.dataset.key)));
+  };
+  const scroll = () => {
+    const top = changeTop() + 30;
+    const bottom = window.innerHeight - 70;
+    const by = y < top ? y - top : y > bottom ? y - bottom : 0;
+    if (by && readDragged) { window.scrollBy(0, Math.max(-16, Math.min(16, by / 3))); track(); }
+    frame = requestAnimationFrame(scroll);
+  };
+  const move = (e) => { y = e.clientY; track(); };
+  const stop = (e) => {
+    cancelAnimationFrame(frame);
+    btn.removeEventListener('pointermove', move);
+    btn.removeEventListener('pointerup', stop);
+    btn.removeEventListener('pointercancel', stop);
+    diff.classList.remove('rd-dragging');
+    row.classList.remove('rd-from');
+    diff.querySelectorAll('.rd-pick').forEach((r) => r.classList.remove('rd-pick'));
+    if (!readDragged) return;
+    if (e.type === 'pointerup') applyRead(f, keys, on, isBefore(lineAt(row), lineAt(over)) ? over : row);
+    // 끌기를 끝낼 때 뒤따르는 click 이 첫 줄을 다시 뒤집지 않게 한다.
+    setTimeout(() => { readDragged = false; });
+  };
+  btn.addEventListener('pointermove', move);
+  btn.addEventListener('pointerup', stop);
+  btn.addEventListener('pointercancel', stop);
+  frame = requestAnimationFrame(scroll);
 }
 function hideLineButtons(except) {
   document.querySelectorAll('#diff .ln.bm-show, #diff .ln.rd-show').forEach((r) => {
@@ -107,10 +211,10 @@ function nextUnread(row) {
 // 파일마다 한 번에 하나만 쓰고, 쓰는 동안 바뀐 파일은 마지막 상태로 다시 쓴다. 아직 못 쓴 파일은 늦게 온 스냅샷으로 덮지 않는다.
 const readDirty = new Set();
 let readSaving = null;
-function setRead(f, id, on) {
+function setRead(f, ids, on) {
   if (!canRead()) return;
   const next = new Set(readSet(f));
-  if (on) next.add(id); else next.delete(id);
+  for (const id of ids) { if (on) next.add(id); else next.delete(id); }
   state.reads.set(f.id, next);
   readDirty.add(f.id);
   paintReads(f);

@@ -95,7 +95,7 @@ function renderFile(route) {
         },
       }));
     row.lastChild.innerHTML = BOOKMARK_ICON;
-    if (readIds(f).has(lineKey(side, line))) row.append(readButton(f, lineKey(side, line), row));
+    row.append(readButton(f, row) ?? '');
     const end = state.ranges[hi].get(i);
     const fd = el('span', { class: `fd${end === undefined ? '' : ' can'}`, 'aria-label': end === undefined ? null : '접기/펴기' });
     if (end !== undefined) fd.addEventListener('click', (e) => { e.stopPropagation(); toggleFold(f, hi, i); });
@@ -172,7 +172,6 @@ function renderFile(route) {
   comments.closeComposer();
   paintThreads(f);
   paintMarks(f);
-  paintReads(f);
 
   if (route.line) {
     const target = document.getElementById(`${f.id}-${route.side}${route.line}`);

@@ -181,15 +181,20 @@ h2 .undo { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .ln.bm-show > .bm, .ln > .bm:focus-visible { display: flex; }
 .ln.pin > .bm { display: flex; color: var(--accent); --bm-fill: var(--accent); }
 /* 읽은 줄: ✓ 는 바뀐 줄에 올리거나(터치는 줄 번호를 누르면) 그때만 뜨고, 읽은 줄은 흐려지기만 한다. */
-.ln > .rd { position: absolute; left: 3.6ch; top: 0; z-index: 1; display: none; align-items: center; justify-content: center; width: 3.6ch; height: 1.55em; padding: 0; border: 0; background: var(--add-num); color: var(--muted); cursor: pointer; }
+.ln > .rd { position: absolute; left: 3.6ch; top: 0; z-index: 1; display: none; align-items: center; justify-content: center; width: 3.6ch; height: 1.55em; padding: 0; border: 0; background: var(--surface); color: var(--muted); cursor: pointer; touch-action: none; }
+.ln.add > .rd { background: var(--add-num); }
 .ln.del > .rd { background: var(--del-num); }
-.ln.read > .rd { color: var(--add-ink); }
+.ln > .rd[aria-pressed="true"] { color: var(--add-ink); }
 .ln.read > .c { opacity: .5; }
 .ln.read.add { background: color-mix(in srgb, var(--add-bg) 40%, var(--surface)); }
 .ln.read.del { background: color-mix(in srgb, var(--del-bg) 40%, var(--surface)); }
 .ln.read.add > :is(.o, .n) { background: color-mix(in srgb, var(--add-num) 40%, var(--surface)); }
 .ln.read.del > :is(.o, .n) { background: color-mix(in srgb, var(--del-num) 40%, var(--surface)); }
-.can-read .ln:is(.bm-show, .rd-show) > .rd, .can-read .ln > .rd:focus-visible { display: flex; }
+.can-read .ln:is(.bm-show, .rd-show, .rd-from) > .rd, .can-read .ln > .rd:focus-visible { display: flex; }
+/* ✓ 를 끄는 동안 지나간 줄 */
+.rd-dragging { user-select: none; -webkit-user-select: none; }
+.ln.rd-pick > :is(.o, .n) { background: var(--accent-soft); color: var(--accent); }
+.ln.rd-pick > .c { box-shadow: inset 3px 0 var(--accent); }
 /* 줄 번호 칸이 하나뿐인 보기에서는 그 칸을 책갈피와 나눠 쓴다. */
 .can-read:is(.nodel, .split) .ln > .rd { left: 1.8ch; width: 1.8ch; }
 .can-read:is(.nodel, .split) .ln.bm-show:has(> .rd) > .bm { width: 1.8ch; }
@@ -200,6 +205,7 @@ h2 .undo { margin-left: auto; text-transform: none; letter-spacing: 0; }
 }
 @media (hover: none) {
   .ln > .rd { width: calc(3.6ch + 1.6em); }
+  .ln:has(> .fd.can) > .rd { width: 3.6ch; }
   .can-read:is(.nodel, .split) .ln > .rd { width: calc(1.8ch + 1.6em); }
   .ln > .rd::after { content: ""; position: absolute; inset: -7px 0; }
 }

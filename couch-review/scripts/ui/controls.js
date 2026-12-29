@@ -98,7 +98,6 @@ function rerenderKeepingPlace() {
     const btn = $('#rv-btn');
     const done = state.reviewed.has(f.id);
     if (btn) { btn.classList.toggle('on', done); btn.disabled = !state.db || state.readOnly; }
-    paintReads(f);
     $('#bar .progress').replaceWith(progressBar());
   } else {
     const y = window.scrollY;
