@@ -6,6 +6,8 @@ use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+mod binary;
+
 pub const APPROVALS_FILE: &str = "approvals.json";
 
 const MOST_LINES: usize = 5;
@@ -85,6 +87,12 @@ static BLOCK_SCALARS: LazyLock<Regex> = LazyLock::new(|| built_in(BLOCK_SCALAR))
 static EMAIL_ADDRESSES: LazyLock<Regex> = LazyLock::new(|| built_in(EMAIL_ADDRESS));
 static PHONE_NUMBERS: LazyLock<Regex> = LazyLock::new(|| built_in(PHONE_NUMBER));
 
+enum Content<'a> {
+    Text(&'a [u8]),
+    Image(&'a [u8]),
+    Opaque,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FileKind {
     Settings,
@@ -159,7 +167,7 @@ pub fn scan(path: &str, bytes: &[u8], approvals: &Approvals) -> Result<(), Error
 pub fn unscanned(path: &str, bytes: &[u8]) -> Vec<String> {
     let parts = parts(path, bytes).into_iter();
     parts
-        .filter(Part::is_binary)
+        .filter(|part| !matches!(part.content(), Content::Text(_)))
         .map(|part| part.name().to_owned())
         .collect()
 }
@@ -193,15 +201,28 @@ impl Part<'_> {
         &self.names[0]
     }
 
-    fn is_binary(&self) -> bool {
-        let binary_patch = b"\nGIT binary patch\n";
-        self.bytes.contains(&0)
-            || std::str::from_utf8(self.bytes).is_err()
-            || (self.is_patch
-                && self
-                    .bytes
-                    .windows(binary_patch.len())
-                    .any(|window| window == binary_patch))
+    fn content(&self) -> Content<'_> {
+        let is_text = |bytes: &[u8]| !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok();
+        if !self.is_patch && binary::is_image(self.bytes) {
+            return Content::Image(&[]);
+        }
+        let marker = b"\nGIT binary patch\n";
+        let start = self.is_patch.then(|| {
+            let mut windows = self.bytes.windows(marker.len());
+            windows.position(|window| window == marker)
+        });
+        if let Some(end) = start.flatten().map(|start| start + marker.len()) {
+            let (header, hunks) = self.bytes.split_at(end);
+            let hunks = std::str::from_utf8(hunks);
+            return match is_text(header) && hunks.is_ok_and(binary::holds_only_images) {
+                true => Content::Image(header),
+                false => Content::Opaque,
+            };
+        }
+        match is_text(self.bytes) {
+            true => Content::Text(self.bytes),
+            false => Content::Opaque,
+        }
     }
 
     fn hits(&self) -> Vec<String> {
@@ -212,13 +233,17 @@ impl Part<'_> {
         if self.names.iter().any(is_credential_file) {
             hits.push("credential-file-name".to_owned());
         }
-        if self.is_binary() {
-            hits.push("binary-not-scanned".to_owned());
-        }
-        if self.bytes.contains(&0) {
-            return hits;
-        }
-        let text = String::from_utf8_lossy(self.bytes);
+        let text = match self.content() {
+            Content::Text(text) | Content::Image(text) => text,
+            Content::Opaque => {
+                hits.push("binary-not-scanned".to_owned());
+                if self.bytes.contains(&0) {
+                    return hits;
+                }
+                self.bytes
+            }
+        };
+        let text = String::from_utf8_lossy(text);
         let lines: Vec<_> = text
             .lines()
             .map(|line| match self.is_patch {

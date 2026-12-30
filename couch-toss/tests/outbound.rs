@@ -352,3 +352,125 @@ fn an_approval_covers_only_its_path_and_content() {
         assert_eq!(error.code, "BLOCKED_SECRET");
     }
 }
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xEDB8_8320 & (crc & 1).wrapping_neg());
+        }
+    }
+    !crc
+}
+
+fn png(chunks: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, data) in chunks {
+        let body = [kind.as_slice(), data].concat();
+        bytes.extend((data.len() as u32).to_be_bytes());
+        bytes.extend(&body);
+        bytes.extend(crc32(&body).to_be_bytes());
+    }
+    bytes
+}
+
+fn header(width: u32, height: u32, depth: u8, colour: u8, interlace: u8) -> Vec<u8> {
+    let mut header = [width.to_be_bytes(), height.to_be_bytes()].concat();
+    header.extend([depth, colour, 0, 0, interlace]);
+    header
+}
+
+fn pixels(raw: &[u8]) -> Vec<u8> {
+    miniz_oxide::deflate::compress_to_vec_zlib(raw, 6)
+}
+
+fn image() -> Vec<u8> {
+    png(&[
+        (b"IHDR", header(2, 2, 8, 6, 0)),
+        (b"pHYs", vec![0, 0, 11, 19, 0, 0, 11, 19, 1]),
+        (b"IDAT", pixels(&[0; 18])),
+        (b"IEND", Vec::new()),
+    ])
+}
+
+#[test]
+fn a_png_that_holds_only_pixels_needs_no_approval() {
+    let interlaced = png(&[
+        (b"IHDR", header(1, 1, 8, 0, 1)),
+        (b"IDAT", pixels(&[0, 7])),
+        (b"IEND", Vec::new()),
+    ]);
+    for content in [image(), interlaced] {
+        scan("icon.png", &content, &Approvals::default()).unwrap();
+        assert_eq!(unscanned("icon.png", &content), ["icon.png"]);
+    }
+}
+
+#[test]
+fn a_png_with_room_for_other_bytes_needs_an_approval() {
+    let mut trailing = image();
+    trailing.extend(b"token");
+    let mut broken = image();
+    let at = broken.len() - 20;
+    broken[at] ^= 1;
+    let iend = || (b"IEND", Vec::new());
+    let ihdr = || (b"IHDR", header(2, 2, 8, 6, 0));
+    let text = png(&[
+        ihdr(),
+        (b"tEXt", b"Comment\0hello".to_vec()),
+        (b"IDAT", pixels(&[0; 18])),
+        iend(),
+    ]);
+    let short = png(&[ihdr(), (b"IDAT", pixels(&[0; 17])), iend()]);
+    let unknown = png(&[
+        ihdr(),
+        (b"abCd", vec![1]),
+        (b"IDAT", pixels(&[0; 18])),
+        iend(),
+    ]);
+    let mut padded = pixels(&[0; 18]);
+    padded.push(0);
+    let padded = png(&[ihdr(), (b"IDAT", padded), iend()]);
+    for content in [trailing, broken, text, short, unknown, padded] {
+        let hash = sha256(&content);
+        let error = scan("icon.png", &content, &Approvals::default()).unwrap_err();
+        assert_eq!(
+            error.message,
+            format!("icon.png: binary-not-scanned (sha256 {hash})")
+        );
+    }
+}
+
+#[test]
+fn a_patch_that_adds_a_png_needs_no_approval_unless_its_bytes_are_hidden() {
+    let workspace = Workspace::new();
+    let root = workspace.repository();
+    fs::write(root.join("a.txt"), "old\n").unwrap();
+    workspace.git(&["add", "--all"]);
+    workspace.git(&["commit", "--quiet", "--message", "base"]);
+    let patch = |bytes: &[u8]| {
+        fs::write(root.join("icon.png"), bytes).unwrap();
+        workspace.git(&["add", "--all"]);
+        let mut git = workspace.command(workspace.path("bin/git"));
+        let output = git.args(["diff", "--cached", "--binary"]).output().unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+
+    let changes = patch(&image());
+    assert!(changes.contains("GIT binary patch\nliteral "));
+    scan("changes.patch", changes.as_bytes(), &Approvals::default()).unwrap();
+    assert_eq!(unscanned("changes.patch", changes.as_bytes()), ["icon.png"]);
+
+    let delta = changes.replacen("\nliteral ", "\ndelta ", 1);
+    let mut trailing = image();
+    trailing.extend(b"token");
+    for changes in [delta, patch(&trailing), patch(b"a\0b")] {
+        let error = scan("changes.patch", changes.as_bytes(), &Approvals::default());
+        let message = error.unwrap_err().message;
+        assert!(
+            message.starts_with("icon.png: binary-not-scanned"),
+            "{message}"
+        );
+    }
+}

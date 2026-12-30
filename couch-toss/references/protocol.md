@@ -113,7 +113,7 @@ Errors go to stderr as `error[CODE]: text`. A stopped run shows the same code in
 
 | Code | Meaning and remedy |
 | --- | --- |
-| `BLOCKED_SECRET` | outgoing material matches a secret or personal data rule, or is binary; change it or approve the named path and hash with `allow`. A file that the reviewer asked for is refused with this code instead, and the run goes on |
+| `BLOCKED_SECRET` | outgoing material matches a secret or personal data rule, or is binary other than a PNG whose bytes are all pixel and colour chunks; change it or approve the named path and hash with `allow`. A file that the reviewer asked for is refused with this code instead, and the run goes on |
 | `SEND_UNKNOWN` | it is not known whether the message was sent, or its browser session may still run; check the chat, then use `run chatgpt --sent` or `--not-sent` with the request ID |
 | `CHAT_NOT_RECORDED` | the message was sent, but its chat was not recorded, so its reply cannot be collected; `--sent` alone is refused with this code. `run chatgpt --sent <request ID> --chat <address>` collects the reply from the chat at that address and records the chat only when the browser session finds the request there. `run chatgpt --not-sent` with the request ID sends it again in a new chat; the earlier message stays in its chat |
 | `CHAT_RECORDED`, `INVALID_CHAT` | `--chat` is given although the chat is already recorded, or is not the address of a chat in the configured project |
