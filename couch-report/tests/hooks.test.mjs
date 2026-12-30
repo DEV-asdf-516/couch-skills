@@ -65,6 +65,21 @@ test('a recorded slug cannot be edited after a couch-report publish', () => {
   assert.ok(allowed(hook('pre-tool-use', { tool_name: 'mcp__claude-artifacts__edit_version', tool_input: { slug: 'other-page', content: 'x' }, cwd: tmpdir() })));
 });
 
+test('a nested workspace checks its own export even if the outer report is incomplete', () => {
+  const child = join(pending, "reviewer's report");
+  const file = join(child, 'report.json');
+  assert.equal(cli('init', child), 0);
+  const draft = { tool_name: 'SendUserFile', tool_input: { files: [join(child, 'out', OUTPUT)] }, cwd: child };
+  const blocked = hook('pre-tool-use', draft);
+  assert.ok(denied(blocked));
+  assert.match(blocked.json.hookSpecificOutput.permissionDecisionReason, /SendUserFile/);
+  writeFileSync(file, readFileSync(join(root, 'tests/fixtures/perf.json')));
+  assert.equal(cli('freeze', file), 0);
+  assert.equal(cli('export', file), 0);
+  assert.ok(allowed(hook('pre-tool-use', draft)));
+  assert.ok(denied(hook('pre-tool-use', publish(join(pending, 'out', OUTPUT)))));
+});
+
 test('an internal error and a passed deadline deny', () => {
   assert.ok(denied(hook('pre-tool-use', publish(outside), { COUCH_REPORT_FAULT: 'throw' })));
   const started = Date.now();

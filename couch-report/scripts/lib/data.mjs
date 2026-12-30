@@ -163,16 +163,17 @@ export function preservation({ report, baseline }) {
 
 export function registration({ report, graph }) {
   const found = [];
-  const names = report.entities.map((e) => e.text);
+  const names = [...report.entities].sort((a, b) => b.text.length - a.text.length);
   const stepOwners = new Set(['findings', 'actions'].flatMap((key) => report[key].flatMap((x, i) => (isStepList(x.items) ? [`/${key}/${i}/items/`] : []))));
   for (const { pointer, role, text } of sentenceFields(report)) {
     if (role === 'cell') continue;
     const stepped = role === 'item' && stepOwners.has(pointer.slice(0, pointer.lastIndexOf('/') + 1));
     for (const node of parseSentence(stepped ? stripStep(text) : text)) {
       if (node.type !== 'text') continue;
-      if (/\p{Nd}/u.test(node.value)) found.push({ pointer, message: `number typed as text in "${node.value.trim()}"; use a {m:ID} or {c:ID} token`, field: pointer.split('/').findLast((k) => !/^\d+$/.test(k)) });
-      const name = names.find((n) => node.value.includes(n));
-      if (name) found.push({ pointer, message: `entity name "${name}" typed as text; use its {e:ID} token`, field: pointer.split('/').findLast((k) => !/^\d+$/.test(k)) });
+      const field = pointer.split('/').findLast(k => !/^\d+$/.test(k));
+      if (/\p{Nd}/u.test(node.value)) found.push({ pointer, message: `number typed as text in "${node.value.trim()}"; use {m:ID} or {c:ID} for a value, {e:ID} for a model or version`, field });
+      const entity = names.find(n => node.value.includes(n.text));
+      if (entity) found.push({ pointer, message: `entity name "${entity.text}" typed as text; use {e:${entity.id}}`, field });
     }
   }
   report.metrics.forEach((m, i) => {
@@ -210,7 +211,7 @@ export function consistency({ report }) {
     t.rows.forEach((row, j) =>
       row.cells.forEach((cell, k) => {
         if (parseSentence(cell).some((n) => n.type === 'text' && /\p{Nd}/u.test(n.value))) {
-          found.push({ pointer: `/tables/${i}/rows/${j}/cells/${k}`, message: `table cell holds the literal number "${cell}" instead of a reference`, field: 'cells' });
+          found.push({ pointer: `/tables/${i}/rows/${j}/cells/${k}`, message: `table cell holds the literal number "${cell}". Use {m:ID} or {c:ID} for a value, {e:ID} for a model or version`, field: 'cells' });
         }
       }),
     ),

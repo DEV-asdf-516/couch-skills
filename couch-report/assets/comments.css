@@ -25,4 +25,4 @@ body:has(.cc-composer, .cc-item.editing) .cc-fab { display: none; }
 @media (min-width: 720px) {
   .cc-sheet { left: auto; right: 16px; bottom: 80px; width: 380px; max-height: min(620px, 72vh); border: 1px solid var(--rule); border-radius: 16px; }
 }
-@media print { .cc-fab, .cc-sheet, .cc-toast, main .cc-composer { display: none !important; } }
+@media print { .cc-fab, .cc-sheet, .cc-toast, main .cc-composer, main .cc-thread, main .cc-badge { display: none !important; } }

@@ -54,7 +54,7 @@
           "additionalProperties": false,
           "required": ["formats", "target", "theme"],
           "properties": {
-            "formats": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["html", "md"] } },
+            "formats": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["html", "md", "pdf"] } },
             "target": { "enum": ["file", "artifact"] },
             "theme": { "enum": ["light", "dark"] }
           }

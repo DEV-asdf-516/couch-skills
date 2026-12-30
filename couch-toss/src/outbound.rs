@@ -164,6 +164,17 @@ pub fn scan(path: &str, bytes: &[u8], approvals: &Approvals) -> Result<(), Error
     Err(Error::document("BLOCKED_SECRET", problems.join("; ")))
 }
 
+// Match a single finding in the stored scanner output. Rendered reports may
+// have redactions and must never be used as the source of an approval.
+pub(crate) fn reported(message: &str, path: &str, hash: &str) -> bool {
+    let suffix = format!(" (sha256 {hash})");
+    message.split("; ").any(|item| {
+        item.strip_suffix(&suffix)
+            .and_then(|hit| hit.rsplit_once(": "))
+            .is_some_and(|(name, _)| name == path)
+    })
+}
+
 pub fn unscanned(path: &str, bytes: &[u8]) -> Vec<String> {
     let parts = parts(path, bytes).into_iter();
     parts

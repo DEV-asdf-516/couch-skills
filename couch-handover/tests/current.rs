@@ -211,6 +211,27 @@ fn one_matching_pointer_exports_its_session() {
 }
 
 #[test]
+fn a_fork_cannot_borrow_a_parent_directory_to_validate_the_current_session() {
+    let workspace = Workspace::new();
+    let row = |id: &str, uuid: &str, parent: Value, cwd: &str| {
+        json!({
+            "type": "user", "uuid": uuid, "parentUuid": parent, "sessionId": id,
+            "timestamp": "2026-05-02T00:00:00Z", "version": "2.1.358",
+            "cwd": workspace.path(cwd), "origin": {"kind":"human"},
+            "message": {"role":"user","content":id}
+        })
+    };
+    workspace.add("claude/projects/-demo/child.jsonl", &[
+        row("original", "u1", Value::Null, "work/first"),
+        json!({"type":"derived-from","sessionId":"child","sessions":[{"id":"original","via":"fork"}]}),
+        row("child", "u2", json!("u1"), "work/second"),
+    ]);
+    let select = |dir| workspace.run(dir, &[(CLAUDE, "child")], &["--last", "1"], "");
+    assert_failure(&select("work/first"), "POINTER_MISMATCH");
+    workspace.exports("work/second", &select("work/second"), "claude", "child");
+}
+
+#[test]
 fn missing_several_and_foreign_pointers_fail() {
     let workspace = Workspace::new();
     let run = |directory: &str, pointers: &[(&str, &str)], arguments: &[&str]| {

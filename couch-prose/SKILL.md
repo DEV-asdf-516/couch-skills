@@ -6,7 +6,7 @@ trigger: /couch-prose
 
 # couch-prose
 
-남에게 보낼 글의 문장 규칙과 검사기다. 대화 답변, 코드, 소설, 광고 문구에는 쓰지 않는다. 아래에서 `P` = `node <이 폴더>/check.mjs` 이다.
+남에게 보낼 글의 문장 규칙과 검사기다. 대화 답변, 코드, 소설, 광고 문구에는 쓰지 않는다. 아래 `P` 는 문서용 약칭이다. zsh 에서 명령 전체를 `$P` 에 담지 않는다. 매번 `node "$HOME/.claude/skills/couch-prose/check.mjs" --rules` 또는 `node "$HOME/.claude/skills/couch-prose/check.mjs" "초안 파일"` 처럼 경로와 인자를 나눠 실행한다. 여러 파일은 하나씩 검사한다.
 
 1. 글 종류를 정한다. 메일, 메신저, 공지, PR 설명은 기본 규칙만 쓴다. 명사로 끝내는 개조식 글이면 아래 명령마다 `--outline` 을 붙인다.
 2. `P --rules` 로 규칙과 예시를 읽는다. 대화마다 한 번 읽고, 그 출력이 더는 보이지 않거나 `--outline` 여부가 바뀔 때만 다시 읽는다.

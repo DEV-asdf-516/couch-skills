@@ -3,10 +3,10 @@
 // 결과와 상태는 <git-dir>/couch-review/ 에 둔다: review.html, snaps/<시각>/, latest-snap.txt, files.json.
 // --scope 를 주면 상태를 <git-dir>/couch-review/scopes/<이름>/ 에 따로 두고, -- 뒤 경로(git pathspec)의 변경만 싣는다.
 // 경로 목록은 그 상태 폴더의 paths.json 에 남아 다음 빌드에서 경로를 생략하면 그대로 쓴다.
-import { execFileSync } from 'node:child_process';
+import { repository, revision, fileAt, fileHash, safePath, readJson, secretKey } from './repository.mjs';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { pageHash, pageShell } from './page.mjs';
 import { collectRefs } from './refs.mjs';
 import { collectJavaRefs } from './refs-java.mjs';
@@ -17,39 +17,17 @@ const dashes = args.indexOf('--');
 const head = dashes === -1 ? args : args.slice(0, dashes);
 const scopeAt = head.indexOf('--scope');
 const scope = scopeAt === -1 ? null : head[scopeAt + 1];
-if (scope !== null && !/^[\w.-]+$/.test(scope ?? '')) throw new Error('--scope 이름은 영문·숫자·_.- 만');
-const repo = resolve(head.find((a, i) => !a.startsWith('--') && (scopeAt === -1 || i !== scopeAt + 1)) ?? '.');
-const git = (args) => {
-  try {
-    return execFileSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28 });
-  } catch (error) {
-    if (error.status === 1 && typeof error.stdout === 'string') return error.stdout;
-    throw error;
-  }
-};
-const baseState = join(resolve(repo, git(['rev-parse', '--git-dir']).trim()), 'couch-review');
-const state = scope === null ? baseState : join(baseState, 'scopes', scope);
-mkdirSync(state, { recursive: true });
-let pathspec = [];
-if (scope !== null) {
-  const pathsFile = join(state, 'paths.json');
-  if (dashes !== -1) {
-    pathspec = args.slice(dashes + 1);
-    writeFileSync(pathsFile, JSON.stringify(pathspec, null, 2));
-  } else {
-    pathspec = JSON.parse(readFileSync(pathsFile, 'utf8'));
-  }
-  if (pathspec.length === 0) throw new Error('--scope 에는 -- 뒤 경로가 하나 이상 필요');
-}
-const scoped = pathspec.length === 0 ? [] : ['--', ...pathspec];
-
-// 파일 전체를 싣는다. 변경만 보기의 접기는 페이지가 한다.
-const CONTEXT = '--unified=1000000';
-const chunks = [git(['diff', '--no-color', '--no-ext-diff', CONTEXT, ...scoped])];
+const directory = head.find((a, i) => !a.startsWith('--') && (scopeAt === -1 || i !== scopeAt + 1)) ?? '.';
+const { git, repo, state, paths } = repository(directory, scope);
+const scoped = paths(dashes === -1 ? null : args.slice(dashes + 1));
+const { branch, head: commit, base } = revision(git);
+const diff = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--unified=1000000'];
+const chunks = [git([...diff, base, ...scoped])];
 const untracked = git(['ls-files', '--others', '--exclude-standard', '-z', ...scoped]).split('\0').filter(Boolean);
 for (const path of untracked) {
-  chunks.push(git(['diff', '--no-color', '--no-ext-diff', '--no-index', CONTEXT, '/dev/null', path]));
+  chunks.push(git([...diff, '--no-index', '--', '/dev/null', path]));
 }
+mkdirSync(state, { recursive: true });
 
 // git 은 따옴표·제어문자 경로를 "..." 와 8진 이스케이프로 감싼다. 원래 UTF-8 경로로 되돌린다.
 const unquote = (raw) => {
@@ -59,7 +37,12 @@ const unquote = (raw) => {
   const body = text.slice(1, text.lastIndexOf('"'));
   const named = { n: 10, t: 9, r: 13, '"': 34, '\\': 92, a: 7, b: 8, f: 12, v: 11 };
   for (let i = 0; i < body.length; i++) {
-    if (body[i] !== '\\') { bytes.push(...Buffer.from(body[i])); continue; }
+    if (body[i] !== '\\') {
+      const character = String.fromCodePoint(body.codePointAt(i));
+      bytes.push(...Buffer.from(character));
+      i += character.length - 1;
+      continue;
+    }
     const octal = body.slice(i + 1, i + 4);
     if (/^[0-7]{3}$/.test(octal)) { bytes.push(parseInt(octal, 8)); i += 3; continue; }
     bytes.push(named[body[i + 1]] ?? body.charCodeAt(i + 1)); i++;
@@ -75,7 +58,7 @@ for (const block of chunks.join('\n').split(/^(?=diff --git )/m)) {
   const minus = rows.find((r) => r.startsWith('--- '));
   const header = rows[0].match(/^diff --git ("?a\/.+"?) ("?b\/.+"?)$/);
   let path = header ? unquote(header[2]).slice(2) : rows[0];
-  let status = 'M';
+  let status = rows.some(r => r.startsWith('new file mode ')) ? 'A' : rows.some(r => r.startsWith('deleted file mode ')) ? 'D' : 'M';
   if (plus && plus !== '+++ /dev/null') path = unquote(plus.slice(4)).slice(2);
   else if (minus && minus !== '--- /dev/null') path = unquote(minus.slice(4)).slice(2);
   if (minus === '--- /dev/null') status = 'A';
@@ -118,8 +101,8 @@ const repoName = basename(git(['rev-parse', '--show-toplevel']).trim()) + (scope
 const data = {
   generatedAt: new Date().toISOString(),
   repo: repoName,
-  branch: git(['rev-parse', '--abbrev-ref', 'HEAD']).trim(),
-  head: git(['rev-parse', '--short', 'HEAD']).trim(),
+  branch,
+  head: commit,
   files,
   refs: null,
 };
@@ -154,21 +137,21 @@ data.context = [];
     const path = data.refs.paths[Number(group.slice(0, group.indexOf(':')))];
     if (path && !shownPaths.has(path)) ctxPaths.add(path);
   }
-  let commentPaths = [];
-  try { commentPaths = JSON.parse(readFileSync(join(state, 'comment-paths.json'), 'utf8')); } catch { /* remap 전 첫 빌드 */ }
+  const commentPaths = readJson(join(state, 'comment-paths.json'), []);
   for (const path of commentPaths) {
     if (typeof path !== 'string' || shownPaths.has(path)) continue;
-    if (!resolve(repo, path).startsWith(repo + '/')) continue;
+    if (!safePath(path)) continue;
     ctxPaths.add(path);
   }
   for (const path of [...ctxPaths].sort()) {
     const id = 'f' + createHash('sha1').update(path).digest('hex').slice(0, 8);
-    let text;
-    try { text = readFileSync(join(repo, path), 'utf8'); } catch {
+    if (!safePath(path)) continue;
+    const bytes = fileAt(repo, path);
+    if (bytes === null || bytes.includes(0)) {
       if (commentPaths.includes(path)) data.context.push({ id, path, status: 'C', ctx: true, gone: true, add: 0, del: 0, binary: false, hunks: [] });
       continue;
     }
-    const lines = text.split('\n');
+    const lines = bytes.toString('utf8').split('\n');
     if (lines[lines.length - 1] === '') lines.pop();
     data.context.push({
       id, path, status: 'C', ctx: true, add: 0, del: 0, binary: false,
@@ -176,43 +159,48 @@ data.context = [];
     });
   }
 }
-const json = JSON.stringify(data).replace(/</g, '\\u003c');
+const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\uFFFD/g, '\\uFFFD');
 // 지난 빌드와 내용(생성 시각 제외)과 페이지 껍데기(템플릿·댓글 모듈)가 같으면 스냅샷을 바꾸지 않고 게시를 건너뛰게 한다.
 const lastBuildFile = join(state, 'last-build.json');
 const dataHash = createHash('sha1').update(JSON.stringify({ ...data, generatedAt: '' })).digest('hex');
 const shellHash = pageHash();
-let lastBuild = null;
-try { lastBuild = JSON.parse(readFileSync(lastBuildFile, 'utf8')); } catch { /* 첫 빌드 */ }
-const unchanged = lastBuild?.dataHash === dataHash && lastBuild.pageHash === shellHash;
-if (unchanged && !args.includes('--force')) {
-  console.log(`state: ${state}`);
-  console.log('publish: skip (unchanged since last build)');
+const lastBuild = readJson(lastBuildFile, null);
+const page = join(state, 'review.html');
+const unchanged = lastBuild?.pending !== undefined && lastBuild.dataHash === dataHash && lastBuild.pageHash === shellHash && existsSync(page);
+const retry = unchanged && lastBuild.pending && !head.includes('--force');
+if (unchanged && !lastBuild.pending && !head.includes('--force')) {
+  console.log('state: ' + state);
+  console.log('publish: skip (unchanged since last publication)');
   process.exit(0);
 }
 const html = pageShell()
-  .replace('__REPO__', () => repoName.replace(/[&<>]/g, ''))
+  .replace('__REPO__', () => repoName.replace(/[&<>]/g, '').replace(/\uFFFD/g, '&#xFFFD;'))
   .replace('/*__DATA__*/', () => json);
-writeFileSync(join(state, 'review.html'), html);
-writeFileSync(join(state, 'files.json'), JSON.stringify(Object.fromEntries(files.map((f) => [f.path, f.id])), null, 2));
-
-// remap.mjs 가 다음 빌드 전에 코멘트 줄 번호를 옮길 기준: 이번에 올린 diff 의 새 쪽 파일 내용.
+const fileHashes = Object.create(null);
 const snap = join(state, 'snaps', String(Date.now()));
-writeFileSync(join(state, 'latest-snap.txt'), snap);
-const fileHashes = {};
-for (const f of files) {
-  const source = join(repo, f.path);
-  if (f.status === 'D' || !existsSync(source)) {
-    fileHashes[f.path] = 'D';
-    continue;
+if (!retry) {
+  for (const f of files) {
+    const bytes = f.status === 'D' ? null : fileAt(repo, f.path);
+    fileHashes[f.path] = fileHash(bytes);
+    if (bytes === null) continue;
+    mkdirSync(dirname(join(snap, f.path)), { recursive: true });
+    writeFileSync(join(snap, f.path), bytes);
   }
-  fileHashes[f.path] = createHash('sha1').update(readFileSync(source)).digest('hex').slice(0, 12);
-  mkdirSync(dirname(join(snap, f.path)), { recursive: true });
-  copyFileSync(source, join(snap, f.path));
+  writeFileSync(page, html);
+  writeFileSync(join(state, 'files.json'), JSON.stringify(Object.fromEntries(files.map((f) => [f.path, f.id])), null, 2));
+  writeFileSync(join(state, 'latest-snap.txt'), snap);
 }
-// sync.mjs plan 이 지난 빌드 뒤 바뀐 파일을 이 값과 비교해 찾는다.
-writeFileSync(lastBuildFile, JSON.stringify({ dataHash, pageHash: shellHash, files: fileHashes }, null, 2));
+if (scope !== null && dashes !== -1) writeFileSync(join(state, 'paths.json'), JSON.stringify(scoped.slice(1), null, 2));
+const envChanged = retry ? lastBuild.envChanged : Object.keys(fileHashes).filter((path) => /(^|\/)\.env/.test(path) && lastBuild?.files?.[path] !== fileHashes[path]);
+if (!retry) {
+  const digest = createHash('sha256').update(html).digest('hex');
+  const record = { dataHash, pageHash: shellHash, files: fileHashes, branch, base, digest, pending: true, envChanged };
+  writeFileSync(lastBuildFile, JSON.stringify(record, null, 2));
+} else if (lastBuild.digest !== createHash('sha256').update(readFileSync(page)).digest('hex')) {
+  throw new Error('review.html changed after build. Run build --force and inspect the candidates again.');
+}
 
-// 올리기 전에 눈으로 확인할 비밀값 후보: 추가된 줄만 본다.
+// The complete diff, including context and removed lines, is published.
 const SECRET = new RegExp([
   /(?:api[_-]?key|secret|passw(?:or)?d|token|private[_-]?key)\w*["']?\s*[:=]\s*["'`][^"'`\s]{8,}/.source,
   /^\s*[A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD)[A-Z0-9_]*\s*=\s*\S{8,}/.source,
@@ -220,9 +208,12 @@ const SECRET = new RegExp([
 ].join('|'), 'i');
 // 줄 번호가 밀려도 같은 후보로 보도록 경로와 줄 내용을 키로 쓴다. sync.mjs ack 로 확인한 키는 다시 출력하지 않는다.
 const hits = [];
-const hit = (path, n, text, note) => hits.push({ key: `${path}\t${text.trim()}`, line: `${path}:${n}${note}: ${text.trim().slice(0, 160)}` });
-for (const f of files) for (const h of f.hunks) for (const [t, , n, s] of h.lines) {
-  if (t === '+' && SECRET.test(s)) hit(f.path, n, s, '');
+const hit = (path, n, text, note) => hits.push({
+  key: secretKey(path + '\t' + text.trim()),
+  line: path + ':' + n + note,
+});
+for (const f of files) for (const h of f.hunks) for (const [t, o, n, s] of h.lines) {
+  if (SECRET.test(s)) hit(f.path, t === '-' ? o : n, s, t === '-' ? ' (삭제)' : '');
 }
 for (const f of data.context) for (const [, , n, s] of f.hunks[0]?.lines ?? []) {
   if (SECRET.test(s)) hit(f.path, n, s, ' (변경 없음)');
@@ -231,8 +222,7 @@ for (const f of data.context) for (const [, , n, s] of f.hunks[0]?.lines ?? []) 
 for (const [p, lines] of Object.entries(data.refs?.snippets ?? {})) for (const [n, s] of Object.entries(lines)) {
   if (SECRET.test(s)) hit(data.refs.paths[p], n, s, ' (참조)');
 }
-let acked = new Set();
-try { acked = new Set(JSON.parse(readFileSync(join(state, 'secrets-ack.json'), 'utf8'))); } catch { /* 확인 기록 없음 */ }
+const acked = new Set(readJson(join(state, 'secrets-ack.json'), []).map(secretKey));
 const fresh = hits.filter((h) => !acked.has(h.key));
 writeFileSync(join(state, 'secrets-pending.json'), JSON.stringify(fresh.map((h) => h.key), null, 2));
 
@@ -240,8 +230,6 @@ console.log(`state: ${state}`);
 console.log(`page: ${join(state, 'review.html')}`);
 console.log(`${files.length} files, ${files.reduce((s, f) => s + f.add, 0)}+ ${files.reduce((s, f) => s + f.del, 0)}-, ${(html.length / 1024).toFixed(0)} KB`);
 console.log(`refs: ${data.refs ? `${data.refs.symbols.length} symbols, ${((Date.now() - refsStarted) / 1000).toFixed(1)}s` : 'none'}`);
-const envChanged = Object.keys(fileHashes).filter((path) => /(^|\/)\.env/.test(path) && lastBuild?.files?.[path] !== fileHashes[path]);
 if (envChanged.length > 0) console.log(`env files changed (open and check): ${envChanged.join(', ')}`);
 console.log(`secret candidates: ${hits.length} (new ${fresh.length})`);
-for (const h of fresh.slice(0, 80)) console.log('  ' + h.line);
-if (fresh.length > 80) console.log(`  ... ${fresh.length - 80} more`);
+for (const h of fresh) console.log('  ' + h.line);

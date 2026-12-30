@@ -19,22 +19,33 @@ window.addEventListener('hashchange', render);
 render();
 
 (async () => {
-  const db = await window.claude?.use?.('db');
+  let db;
+  try {
+    db = await window.claude?.use?.('db');
+  } catch (error) {
+    state.dbNote = error?.code === 'not_declared'
+      ? '댓글 DB가 선언되지 않았습니다. 게시자에게 DB 연결을 요청하세요.'
+      : '댓글 저장소에 연결하지 못했습니다. 새로고침 후 다시 시도하세요.';
+    rerenderKeepingPlace();
+    return;
+  }
   if (!db) {
     state.dbNote = '코멘트 저장소를 쓸 수 없는 화면입니다. diff 는 읽을 수 있지만 코멘트와 확인 표시는 저장되지 않습니다.';
     rerenderKeepingPlace();
     return;
   }
   state.db = db;
-  let pending = 2;
+  const pending = new Set(['comments', 'checks']);
   const timer = setTimeout(() => { state.dbNote = '코멘트를 아직 불러오지 못했습니다. 연결되면 자동으로 나타납니다.'; rerenderKeepingPlace(); }, 10000);
-  const settle = (snap) => {
-    if (!snap.metadata.fromCache && --pending <= 0) { clearTimeout(timer); if (state.dbNote.startsWith('코멘트를 아직')) state.dbNote = ''; }
+  const settle = (name, snap) => {
+    if (snap.metadata?.fromCache) return;
+    pending.delete(name);
+    if (!pending.size) { clearTimeout(timer); if (state.dbNote.startsWith('코멘트를 아직')) state.dbNote = ''; }
   };
   const fail = (e) => { clearTimeout(timer); state.dbNote = `코멘트 저장소 연결이 끊겼습니다(${e.code}). 페이지를 다시 열어 주세요.`; rerenderKeepingPlace(); };
   db.collection('comments').onSnapshot((snap) => {
     state.comments = snap.docs.map((d) => CouchComments.normalize({ id: d.id, ...d.data() }));
-    settle(snap);
+    settle('comments', snap);
     rerenderKeepingPlace();
   }, fail);
   db.doc(CHECKS_DOC).onSnapshot((snap) => {
@@ -43,7 +54,7 @@ render();
     const marked = FILES.filter((f) => checks[f.id]);
     state.reviewed = new Set(marked.filter((f) => checks[f.id].hash === f.hash).map((f) => f.id));
     state.stale = new Set(marked.filter((f) => !state.reviewed.has(f.id)).map((f) => f.id));
-    settle(snap);
+    settle('checks', snap);
     rerenderKeepingPlace();
   }, fail);
   db.doc(MARKS_DOC).onSnapshot((snap) => {

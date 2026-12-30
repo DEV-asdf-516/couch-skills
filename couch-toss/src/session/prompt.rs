@@ -50,7 +50,8 @@ pub fn prompt(action: Option<&Action>, continuation: Option<&Path>) -> Result<St
     Ok(format!(
         "{attachment}You are the active work session of a couch-toss review. A supervising process talks to the reviewer and starts your next turn.\n\
          Do only the action below, then end your turn. Do not call `{program} run`, do not commit, push, tag or deploy, and leave no background task. \
-         If a tool call is denied, do not try another way: end your turn and name the call.\n\
+         If a tool call is denied, end your turn and identify the tool without quoting its payload. \
+         If a command returns RUN_STOPPED, leave the run closed. The original session must resume it after the blocker is resolved.\n\
          Nobody reads or answers questions in this session, even if a hook or an instruction asks for one. \
          Decide by yourself, or record BLOCKED for a finding that you cannot decide.\n\n{task}{use_of_attachment}"
     ))

@@ -255,6 +255,82 @@ fn the_hook_records_the_call_and_the_end_of_the_turn() {
 }
 
 #[test]
+fn the_original_session_can_approve_only_a_reported_block_after_rotation() {
+    use couch_toss::outbound::{APPROVALS_FILE, Approvals, scan, sha256};
+    use couch_toss::store::{RunOutcome, StopReason};
+
+    let guarded = started();
+    let workflow = guarded.workflow();
+    let mut run = guarded.latest_run();
+    let bytes = b"person@company.com";
+    let hash = sha256(bytes);
+    let allow = |session: &str, path: &str, hash: &str| {
+        guarded.couch_toss(&["allow", path, hash], session, &[])
+    };
+    guarded.change_owner("b", 2);
+    guarded.change_owner("c", 3);
+    assert!(stderr(&allow("a", "file one", &hash)).contains("SESSION_RETIRED"));
+    let error = scan("file one", bytes, &Approvals::default()).unwrap_err();
+    let stop = StopReason {
+        code: error.code.into(),
+        message: error.message,
+    };
+    couch_toss::run::end(&workflow, 3, &mut run, RunOutcome::Blocked, Some(stop)).unwrap();
+    for output in [
+        allow("b", "file one", &hash),
+        allow("a", "one", &hash),
+        allow("a", "file one", &sha256(b"different")),
+    ] {
+        assert!(!output.status.success());
+    }
+    assert!(
+        workflow
+            .read::<Approvals>(APPROVALS_FILE)
+            .unwrap()
+            .is_none()
+    );
+    let output = allow("a", "file one", &hash);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let approvals = workflow
+        .read::<Approvals>(APPROVALS_FILE)
+        .unwrap()
+        .unwrap()
+        .value;
+    scan("file one", bytes, &approvals).unwrap();
+    assert!(scan("file one", b"new@company.com", &approvals).is_err());
+    assert_eq!(guarded.latest_run(), run);
+    let resolve = guarded.couch_toss(
+        &[
+            "resolve",
+            "R25",
+            "FIXED",
+            "--run",
+            &run.run_id,
+            "--evidence",
+            "checked",
+        ],
+        "c",
+        &[],
+    );
+    assert!(
+        stderr(&resolve).contains("RUN_STOPPED"),
+        "{}",
+        stderr(&resolve)
+    );
+    assert!(stderr(&resolve).contains("original session"));
+}
+
+#[test]
+fn cleanup_accepts_only_a_full_successor_uuid() {
+    for id in ["", "a", "not-a-session", "12345678901234567890123456789012"] {
+        assert_eq!(
+            couch_toss::session::end_session(id).unwrap_err().code,
+            "RECOVERY_REQUIRED"
+        );
+    }
+}
+
+#[test]
 fn a_session_that_never_got_the_work_is_ended_by_its_start_hook() {
     let cases = [
         ("blocked", false),

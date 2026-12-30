@@ -207,6 +207,30 @@ fn a_recorded_leaf_off_the_path_needs_a_branch() {
 }
 
 #[test]
+fn a_late_attachment_is_the_parent_of_the_reply_not_a_competing_leaf() {
+    let user = r#"{"type":"user","sessionId":"demo","uuid":"start","parentUuid":null,"origin":{"kind":"human"},"message":{"role":"user","content":"Hello"}}"#;
+    let answer = r#"{"type":"assistant","sessionId":"demo","uuid":"end","parentUuid":"late","message":{"role":"assistant","id":"m1","content":[{"type":"text","text":"Reply"}]}}"#;
+    let late = r#"{"type":"attachment","sessionId":"demo","uuid":"late","parentUuid":"start","attachment":{"type":"deferred_tools_record"}}"#;
+    let prompt = r#"{"type":"last-prompt","sessionId":"demo","leafUuid":"end"}"#;
+    for marker in [prompt, ""] {
+        let input = format!("{user}\n{answer}\n{late}\n{marker}");
+        let (_directory, source) = temporary_source(input.as_bytes());
+        let output = run(&source, &[]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        assert_eq!(column(&document(&output), "content"), ["Hello", "Reply"]);
+    }
+
+    let other = answer.replace("end", "other").replace("m1", "m2");
+    let input = format!("{user}\n{answer}\n{other}\n{late}\n");
+    let (_directory, source) = temporary_source(input.as_bytes());
+    let error = assert_failure(&run(&source, &[]), 3, "AMBIGUOUS_BRANCH");
+    for id in ["end", "other"] {
+        assert!(error.contains(id), "{error}");
+        assert!(run(&source, &["--branch", id]).status.success());
+    }
+}
+
+#[test]
 fn broken_parent_links_fail() {
     let message = assert_failure(
         &run(&fixture("missing-parent"), &[]),
@@ -312,6 +336,26 @@ fn a_started_call_is_exported_once_from_its_tool_use() {
         "{:?}",
         warning_codes(&document)
     );
+}
+
+#[test]
+fn pdf_language_and_away_notices_keep_the_turns_on_both_sides() {
+    let rows = [
+        r#"{"type":"user","uuid":"u1","parentUuid":null,"sessionId":"demo","version":"2.1.358","origin":{"kind":"human"},"message":{"role":"user","content":"Hello"}}"#,
+        r#"{"type":"attachment","uuid":"u2","parentUuid":"u1","sessionId":"demo","attachment":{"type":"pdf_reference","filename":"private.pdf","pageCount":40,"fileSize":1234,"displayPath":"/private.pdf"}}"#,
+        r#"{"type":"attachment","uuid":"u3","parentUuid":"u2","sessionId":"demo","attachment":{"type":"language","language":"ko"}}"#,
+        r#"{"type":"system","uuid":"u4","parentUuid":"u3","sessionId":"demo","subtype":"away_summary","content":"private recap"}"#,
+        r#"{"type":"user","uuid":"u5","parentUuid":"u4","sessionId":"demo","origin":{"kind":"human"},"message":{"role":"user","content":"Bye"}}"#,
+    ];
+    let (_directory, source) = temporary_source(format!("{}\n", rows.join("\n")).as_bytes());
+    let output = run(&source, &[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let document = document(&output);
+    assert_eq!(column(&document, "content"), ["Hello", "Bye"]);
+    assert_eq!(excluded(&document, "attachment"), 2);
+    assert_eq!(excluded(&document, "telemetry"), 1);
+    assert!(!document.to_string().contains("private"));
+    assert!(warning_codes(&document).is_empty());
 }
 
 #[test]

@@ -245,6 +245,15 @@ fn remaining(run: &Run, ledger: Option<&Ledger>, processes: &[u32]) -> String {
             stop.code,
             outbound::screen(&stop.message)
         ));
+        match stop.code.as_str() {
+            "BLOCKED_PERMISSION" => remaining.push(
+                "권한 문제를 해결한 뒤 처음 대화에서 /couch-toss chatgpt로 재개. 새 작업 요청이 오기 전에는 check·resolve를 실행할 수 없음".to_owned()
+            ),
+            "BLOCKED_SECRET" => remaining.push(
+                "전송할 경로와 지문을 사용자가 승인한 경우에만 처음 대화에서 couch-toss allow 실행".to_owned()
+            ),
+            _ => {}
+        }
     }
     let processes = processes.iter();
     remaining.extend(processes.map(|process| format!("종료를 확인하지 못한 프로세스 {process}")));

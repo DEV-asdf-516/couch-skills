@@ -4,13 +4,12 @@
 // "-" 면 stdin 에서 코멘트를 한 줄에 하나 "id version side line path" 로 읽는다(경로에 공백 허용).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { readJson, repository, safePath, sourceFile } from './repository.mjs';
 
 const [repoArg, commentsDir, scopeFlag, scope] = process.argv.slice(2);
-const repo = resolve(repoArg);
-const gitDir = execFileSync('git', ['rev-parse', '--git-dir'], { cwd: repo, encoding: 'utf8' }).trim();
-const baseState = join(resolve(repo, gitDir), 'couch-review');
-const state = scopeFlag === '--scope' ? join(baseState, 'scopes', scope) : baseState;
+const { repo, state } = repository(repoArg, scopeFlag === '--scope' ? scope : null);
+const onPage = readJson(join(state, 'files.json'), {});
 const snap = readFileSync(join(state, 'latest-snap.txt'), 'utf8').trim();
 
 const hunksCache = new Map();
@@ -19,10 +18,10 @@ function hunksOf(path) {
   const before = join(snap, path);
   const after = join(repo, path);
   let hunks = null;
-  if (existsSync(before) && existsSync(after)) {
+  if (sourceFile(snap, path) && sourceFile(repo, path)) {
     let out = '';
     try {
-      out = execFileSync('git', ['diff', '--no-index', '--no-color', '-U0', before, after], { encoding: 'utf8', maxBuffer: 1 << 26 });
+      out = execFileSync('git', ['diff', '--no-index', '--no-color', '--no-ext-diff', '--no-textconv', '-U0', '--', before, after], { encoding: 'utf8', maxBuffer: 1 << 26 });
     } catch (error) {
       if (error.status !== 1) throw error;
       out = error.stdout;
@@ -50,12 +49,14 @@ function mapLine(hunks, line) {
 
 const writes = [];
 const log = [];
-const commentPaths = new Set();
+const commentPaths = new Set(readJson(join(state, 'comment-paths.json'), []));
 function readComments() {
   if (commentsDir === '-') {
-    return readFileSync(0, 'utf8').split('\n').map((row) => row.trim()).filter(Boolean).map((row) => {
-      const [id, version, side, line, ...path] = row.split(/\s+/);
-      return { id, version: Number(version), doc: { side, line: Number(line), path: path.join(' ') } };
+    return readFileSync(0, 'utf8').split(/\r?\n/).filter(row => row.trim()).map(row => {
+      const match = /^(\S+)\s+(\d+)\s+([on])\s+(\d+)[ \t](.+)$/.exec(row);
+      if (!match) throw new Error('expected id version side line path');
+      const [, id, version, side, line, path] = match;
+      return { id, version: Number(version), doc: { side, line: Number(line), path } };
     });
   }
   return (existsSync(commentsDir) ? readdirSync(commentsDir) : []).filter((name) => name.endsWith('.json')).map((name) => {
@@ -66,12 +67,13 @@ function readComments() {
 }
 
 // 조회를 바뀐 경로로 좁혀도 다른 파일의 코멘트 경로를 잃지 않도록 지난 목록에 더한다.
-try {
-  for (const path of JSON.parse(readFileSync(join(state, 'comment-paths.json'), 'utf8'))) commentPaths.add(path);
-} catch { /* 첫 remap */ }
-
 for (const { id, version, doc } of readComments()) {
-  if (typeof doc.path === 'string') commentPaths.add(doc.path);
+  if (typeof id !== 'string' || !id || id.includes('/') || !Number.isSafeInteger(version) || version < 1 ||
+      !['n', 'o'].includes(doc.side) || !Number.isSafeInteger(doc.line) || doc.line < 1 ||
+      !safePath(doc.path) || (!Object.hasOwn(onPage, doc.path) && !commentPaths.has(doc.path))) {
+    throw new Error('invalid comment or unknown path. Refresh comments and verify the page and scope.');
+  }
+  commentPaths.add(doc.path);
   if (doc.side !== 'n' || typeof doc.line !== 'number') continue;
   const hunks = hunksOf(doc.path);
   if (!hunks) continue;

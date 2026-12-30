@@ -6,6 +6,7 @@
 // 클래스 수준 필드, 상수·enum 상수. 지역 변수·파라미터와 Lombok 이 만드는 메서드는 다루지 않는다.
 // 결과 형식은 refs.mjs 와 같다: { paths, symbols: [name, defs, refs], snippets }.
 import { execFileSync } from 'node:child_process';
+import { sourceFile } from './repository.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -186,9 +187,9 @@ function collectJavaRefsByJavac(repoArg, files) {
   mkdirSync(stateDir, { recursive: true });
   const classpath = gradleClasspath(repo, stateDir);
   if (!classpath) return null;
-  const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', '*.java'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 << 20 });
+  const listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.java'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 << 20 });
   const deleted = new Set(files.filter((f) => f.status === 'D').map((f) => f.path));
-  const paths = listed.split('\n').filter((p) => p && !deleted.has(p) && existsSync(join(repo, p)));
+  const paths = listed.split('\0').filter((p) => p && !deleted.has(p) && !/[\r\n]/.test(p) && sourceFile(repo, p));
   if (!paths.length) return null;
   const listFile = join(stateDir, 'java-sources.txt');
   const shownFile = join(stateDir, 'java-shown.txt');
@@ -207,9 +208,9 @@ function collectJavaRefsByJavac(repoArg, files) {
 
 function collectJavaRefsByName(repo, files) {
   let listed;
-  try { listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', '*.java'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch { return null; }
+  try { listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.java'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch { return null; }
   const deleted = new Set(files.filter((f) => f.status === 'D').map((f) => f.path));
-  const paths = listed.split('\n').filter((p) => p && !deleted.has(p));
+  const paths = listed.split('\0').filter((p) => p && !deleted.has(p) && sourceFile(repo, p));
   if (!paths.length) return null;
   const shown = new Set(files.map((f) => f.path));
 

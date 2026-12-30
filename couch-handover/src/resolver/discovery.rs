@@ -9,8 +9,10 @@ use regex::Regex;
 use super::Found;
 use super::metadata::head;
 use crate::adapters::antigravity::StorageRoot;
+use crate::adapters::claude;
 use crate::cli::Provider;
 use crate::model::SessionHead;
+use crate::snapshot;
 
 pub(super) fn claude_root() -> Option<PathBuf> {
     let configured = env::var_os("CLAUDE_CONFIG_DIR").filter(|path| !path.is_empty());
@@ -94,7 +96,27 @@ pub(super) fn codex_sessions() -> Vec<Found> {
 }
 
 fn session_in(provider: Provider, path: PathBuf) -> Found {
-    let head = head(provider, &path);
+    let mut head = head(provider, &path);
+    // A copied prefix can be larger than the discovery window. The file name
+    // is only a hint to look further, never evidence of the child's identity.
+    if provider == Provider::Claude
+        && let Some(first) = &mut head
+        && !first.is_child
+        && path
+            .file_stem()
+            .is_some_and(|name| name != first.session_id.as_str())
+        && let Ok(source) = snapshot::read_source(&path, true)
+        && let Some(id) = claude::session_id(&source)
+        && id != first.session_id
+    {
+        first.cwd = source
+            .rows
+            .iter()
+            .filter(|row| row.value.get("sessionId").and_then(|v| v.as_str()) == Some(&id))
+            .find_map(|row| claude::recorded_cwd(&row.value))
+            .map(str::to_owned);
+        first.session_id = id;
+    }
     let is_readable = head.is_some();
     let named = || SessionHead {
         session_id: named_id(&path),

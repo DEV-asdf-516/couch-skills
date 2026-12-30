@@ -84,7 +84,8 @@ ChatGPT 가 답하는 동안 작업 세션은 모델을 쓰지 않는다. `run` 
 - 처음 부른 대화에 이전 작업이 있으면 새 Claude 세션이 일을 넘겨받는다. 빈 대화는 그대로 쓴다.
 - 컨텍스트가 40만 토큰에 이르면 새 세션으로 교체한다. 리뷰, 채팅, 남은 지적과 한도는 이어진다.
 - 교체된 뒤 원래 대화는 리뷰가 끝날 때까지 읽기와 `couch-toss` 명령만 할 수 있다. 보고서는 원래 대화에 나온다.
-- 보고서의 `claude --resume <세션 ID>` 로 새 세션을 열 수 있다.
+- 보고서의 `claude --resume <세션 ID>` 로 새 세션을 열 수 있다. 권한 문제를 해결한 뒤 리뷰를 시작한 대화에서 다시 실행한다. 멈춘 동안 `check` 와 `resolve` 는 `RUN_STOPPED` 를 반환한다.
+- 세션이 바뀐 뒤 `BLOCKED_SECRET` 으로 멈추면 처음 대화에서도 사용자가 전송을 허락한 경로와 SHA-256으로 `allow` 를 실행할 수 있다. 마지막 중단 보고서에 나온 조합만 허용한다.
 
 자동 압축이 먼저 실행되면 40만 토큰 기준을 지킬 수 없어 `THRESHOLD_UNREACHABLE` 로 멈춘다. 이때는 `/autocompact 1M` 으로 사용하는 모델의 `autoCompactWindow` 를 1000000 으로 올리거나 `rotation.early_threshold_tokens` 를 정한다.
 

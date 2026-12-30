@@ -113,7 +113,7 @@ Errors go to stderr as `error[CODE]: text`. A stopped run shows the same code in
 
 | Code | Meaning and remedy |
 | --- | --- |
-| `BLOCKED_SECRET` | outgoing material matches a secret or personal data rule, or is binary other than a PNG whose bytes are all pixel and colour chunks; change it or approve the named path and hash with `allow`. A file that the reviewer asked for is refused with this code instead, and the run goes on |
+| `BLOCKED_SECRET` | outgoing material matches a secret or personal data rule, or is binary other than a PNG whose bytes are all pixel and colour chunks; change it or approve the named path and hash with `allow`. After rotation the original session can also approve the exact path and digest in the latest stopped `BLOCKED_SECRET` report. An approval does not reopen the review. A file that the reviewer asked for is refused with this code instead, and the run goes on |
 | `SEND_UNKNOWN` | it is not known whether the message was sent, or its browser session may still run; check the chat, then use `run chatgpt --sent` or `--not-sent` with the request ID |
 | `CHAT_NOT_RECORDED` | the message was sent, but its chat was not recorded, so its reply cannot be collected; `--sent` alone is refused with this code. `run chatgpt --sent <request ID> --chat <address>` collects the reply from the chat at that address and records the chat only when the browser session finds the request there. `run chatgpt --not-sent` with the request ID sends it again in a new chat; the earlier message stays in its chat |
 | `CHAT_RECORDED`, `INVALID_CHAT` | `--chat` is given although the chat is already recorded, or is not the address of a chat in the configured project |
@@ -143,7 +143,8 @@ Errors go to stderr as `error[CODE]: text`. A stopped run shows the same code in
 
 | Code | Meaning and remedy |
 | --- | --- |
-| `SESSION_RETIRED` | another session owns the work; open the named one |
+| `SESSION_RETIRED` | another session owns the work. Use `status` to check the owner and the reason for the stop. |
+| `RUN_STOPPED` | recording work requires an open run. Address the blocker, resume in the original session, and wait for the next action. |
 | `BLOCKED_CONTEXT_GUARD` | the transcript or its token count cannot be read reliably |
 | `THRESHOLD_UNREACHABLE` | auto-compaction can run before 400000 tokens; raise `autoCompactWindow` or set `early_threshold_tokens` |
 | `BLOCKED_HANDOVER` | the session could not be exported, or its required state does not fit the first input |

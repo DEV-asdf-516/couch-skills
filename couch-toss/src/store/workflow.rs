@@ -2,6 +2,7 @@ use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::{Component, Path};
 
+use crate::outbound::{self, APPROVALS_FILE, Approvals};
 use couch_handover::model::Error;
 use couch_handover::output::write_output;
 use serde::Serialize;
@@ -16,6 +17,42 @@ use super::{
 };
 
 impl Workflow {
+    pub fn approve(&self, session: &str, path: &str, hash: &str) -> Result<(), Error> {
+        // Do not let a concurrent resume, rotation or second approval race the
+        // owner check and the read-modify-write of the approval list.
+        let _lock = self.lock_writes()?;
+        let owner = self.owner()?;
+        if session != owner.active_session {
+            let root = self.read::<super::WorkflowRecord>(super::WORKFLOW_FILE)?;
+            let blocked = self
+                .latest_run()?
+                .map(|stored| stored.value)
+                .filter(|run| run.outcome == Some(super::RunOutcome::Blocked))
+                .and_then(|run| run.stop)
+                .filter(|stop| stop.code == "BLOCKED_SECRET");
+            if !root.is_some_and(|r| r.value.root_session == session)
+                || !blocked.is_some_and(|stop| outbound::reported(&stop.message, path, hash))
+            {
+                return Err(Error::selection(
+                    "SESSION_RETIRED",
+                    format!(
+                        "the work belongs to session {}. The original session can approve only the path and SHA-256 reported by the current BLOCKED_SECRET",
+                        owner.active_session
+                    ),
+                ));
+            }
+        }
+        let Stored { version, mut value } =
+            self.read::<Approvals>(APPROVALS_FILE)?
+                .unwrap_or_else(|| Stored {
+                    version: 0,
+                    value: Approvals::default(),
+                });
+        value.allow(path, hash)?;
+        self.replace(APPROVALS_FILE, version + 1, value)?;
+        Ok(())
+    }
+
     pub fn id(&self) -> &str {
         &self.id
     }

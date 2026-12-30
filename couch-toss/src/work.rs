@@ -54,9 +54,17 @@ impl Work {
     }
 
     pub(super) fn open_run(&self, run_id: &str) -> Result<Run, Error> {
-        stored_run(&self.workflow, run_id)?
-            .filter(|run| run.outcome.is_none())
-            .ok_or_else(run_not_found)
+        let run = stored_run(&self.workflow, run_id)?.ok_or_else(run_not_found)?;
+        if run.can_continue() {
+            return Err(Error::selection(
+                "RUN_STOPPED",
+                "this review is stopped. Check couch-toss status, address the blocker and resume from the original session with /couch-toss chatgpt. Wait for the next action before recording work",
+            ));
+        }
+        if run.outcome.is_some() {
+            return Err(run_not_found());
+        }
+        Ok(run)
     }
 
     pub(super) fn scoped_run_directory(&self, run_id: &str) -> Result<PathBuf, Error> {

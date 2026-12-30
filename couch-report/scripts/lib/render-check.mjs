@@ -96,7 +96,7 @@ function inspect({ size, maxWidth }) {
   return failures;
 }
 
-export async function renderCheck(htmlPath, { themes }) {
+export async function renderCheck(htmlPath, { themes, source }) {
   const { profile } = await loadRules();
   const items = [];
   let browser;
@@ -108,7 +108,8 @@ export async function renderCheck(htmlPath, { themes }) {
     for (const theme of themes) {
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize({ width: viewport, height: 800 });
-        await page.goto(pathToFileURL(resolve(htmlPath)).href);
+        if (source === undefined) await page.goto(pathToFileURL(resolve(htmlPath)).href);
+        else await page.setContent(source);
         await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme);
         await page.evaluate(() => document.fonts.ready.then(() => true));
         const failures = await page.evaluate(inspect, { size: profile.tokens.size, maxWidth: profile.tokens.space.maxWidth });

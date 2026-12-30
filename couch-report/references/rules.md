@@ -384,7 +384,7 @@ Report examples apply JSON pointers to rules/example-report.json. A null value d
 - applies to: report, claim, condition, action, effect, status, summary, markdown, html
 - stage: static, severity: error, fixable: no
 - scope: 동일 역할의 동일 표시 문자열, 동일 역할의 동일 수치 참조 묶음, 등록된 반복 예고 표현을 판정함. 자유 서술의 의미 중복은 판정하지 않음.
-- exclusions: 요약과 상세처럼 역할이 다른 재사용은 허용함. 조건 필드와 표 셀은 반복 검사에서 제외함. 차트 대체 설명은 반복 검사에서 제외함.
+- exclusions: 요약과 상세처럼 역할이 다른 재사용은 허용함. 조건, 목록 항목, 조치 현황과 표 셀은 반복 검사에서 제외함. 서로 다른 대상·링크·인용 참조를 구분함. 차트 대체 설명은 반복 검사에서 제외함.
 - fail: `"앞서 설명한 바와 같이 미적용"` (sentence)
 - pass: `{"set":{}}` (report)
 
@@ -513,9 +513,9 @@ Report examples apply JSON pointers to rules/example-report.json. A null value d
 
 - principle: 정보 역할의 분리 (role-separation)
 - purpose: 출처 상세와 링크 목록을 문서 끝에 둠.
-- applies to: markdown, html
+- applies to: report, markdown, html
 - stage: static, severity: error, fixable: no
-- scope: 출처, 참고, 근거로 시작하는 H2 뒤에 다른 H2가 있는지 판정함.
+- scope: 출처, 참고, 근거로 시작하는 H2 뒤에 다른 H2가 있는지 판정함. report.json 에서는 이렇게 시작하는 절 제목을 거부함. 렌더러가 그 절을 출처 절로 읽기 때문임.
 - exclusions: none
 - fail: `"## 1. 출처\n\n- 실행 기록\n\n## 2. 처리 성능\n"` (markdown)
 - pass: `"## 1. 처리 성능\n\n## 2. 출처\n"` (markdown)

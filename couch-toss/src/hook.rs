@@ -57,10 +57,12 @@ pub fn decide(input: &Input) -> Result<Option<Value>, Error> {
             input.record_stop(&store)?;
             Ok(None)
         }
-        "SessionStart" if is_registered => {
-            input.hold(&store);
-            Ok(None)
-        }
+        "SessionStart" if is_registered => match input.hold(&store) {
+            Ok(()) => Ok(None),
+            Err(error) => Ok(Some(
+                json!({"continue": false, "stopReason": error.to_string()}),
+            )),
+        },
         "PreToolUse" if is_registered || input.is_couch_toss() => {
             let reason = match input.reason_to_deny(&store) {
                 Err(error) if is_registered => Some(format!(
@@ -81,7 +83,7 @@ pub fn decide(input: &Input) -> Result<Option<Value>, Error> {
 }
 
 impl Input {
-    fn hold(&self, store: &Store) {
+    fn hold(&self, store: &Store) -> Result<(), Error> {
         let _ = self.record_ready(store);
         let started = Instant::now();
         let may_start = loop {
@@ -91,9 +93,14 @@ impl Input {
                 None => sleep(POLL_INTERVAL),
             }
         };
-        while !may_start && end_session(&self.session_id) {
+        let stopping = Instant::now();
+        while !may_start && end_session(&self.session_id)? {
+            if stopping.elapsed() >= Duration::from_secs(10) {
+                return Err(crate::session::still_running(&self.session_id));
+            }
             sleep(POLL_INTERVAL);
         }
+        Ok(())
     }
 
     fn record_ready(&self, store: &Store) -> Result<(), Error> {

@@ -1,7 +1,8 @@
 // build.mjs 가 부른다. 페이지에 보이는 TS 파일의 이름마다 같은 대상을 가리키는 정의·사용 위치를 저장소 전체에서 모은다.
 // findReferences 를 이름마다 부르면 1분 가까이 걸려서, 모든 파일을 한 번 돌며 checker 의 심볼로 묶는다.
 // 라이브러리(node_modules, lib.d.ts)에만 정의된 이름은 뺀다. 저장소에 typescript·tsconfig 가 없으면 null.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { fileAt, sourceFile } from './repository.mjs';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 
@@ -14,7 +15,11 @@ export function collectRefs(repo, files) {
   if (!parsed) return null;
   const program = ts.createProgram(parsed.fileNames, parsed.options);
   const checker = program.getTypeChecker();
-  const own = (sf) => !sf.fileName.includes('/node_modules/') && !program.isSourceFileDefaultLibrary(sf);
+  const local = new Map();
+  const own = (sf) => {
+    if (!local.has(sf)) local.set(sf, !sf.fileName.includes('/node_modules/') && !program.isSourceFileDefaultLibrary(sf) && sourceFile(repo, relative(repo, sf.fileName)));
+    return local.get(sf);
+  };
 
   const symbolOf = (node) => {
     const parent = node.parent;
@@ -72,7 +77,9 @@ export function collectRefs(repo, files) {
   }
   const snippets = {};
   for (const [p, lines] of needed) {
-    const text = readFileSync(join(repo, paths[p]), 'utf8').split('\n');
+    const bytes = fileAt(repo, paths[p]);
+    if (!bytes) continue;
+    const text = bytes.toString('utf8').split('\n');
     snippets[p] = Object.fromEntries([...lines].map((l) => [l, text[l - 1]?.trim().slice(0, 200) ?? '']));
   }
   // 위치 목록은 "파일번호:줄,줄|파일번호:줄" 문자열로 줄인다.

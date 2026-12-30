@@ -5,18 +5,25 @@ import { imagesOf } from './media.mjs';
 import { ACTION_EXTRA, effectLabel, reportOutline, sentenceSegments, splitCommand, summaryText } from './render-html.mjs';
 import { isStepList, splitLabel, stripStep } from './report.mjs';
 
+const backticks = (text, minimum) => '`'.repeat(Math.max(minimum, ...[...text.matchAll(/`+/g)].map(m => m[0].length + 1)));
 const escape = (text) => text.replace(/[\\`*_[\]<>|#]/g, '\\$&');
 
-function inline(text, report, { bold = true } = {}) {
+function codeSpan(text, inCell) {
+  const delimiter = backticks(text, 1);
+  const pad = /^`|`$|^ .* $/.test(text) ? ' ' : '';
+  return delimiter + pad + (inCell ? text.replaceAll('|', '\\|') : text) + pad + delimiter;
+}
+
+function inline(text, report, { bold = true, inCell = false } = {}) {
   return sentenceSegments(text, report)
     .map((s) => {
       if (s.kind === 'metric' || s.kind === 'calculation') return bold && s.key ? `**${escape(s.text)}**` : escape(s.text);
       if (s.kind === 'entity') {
-        const shown = s.code ? `\`${s.text.replaceAll('`', '')}\`` : escape(s.text);
+        const shown = s.code ? codeSpan(s.text, inCell) : escape(s.text);
         return bold && s.strong ? `**${shown}**` : shown;
       }
       if (s.kind === 'link') return `[${escape(s.text)}](<${s.href.replace(/[<>]/g, encodeURIComponent)}>)`;
-      if (s.kind === 'quote') return `“${escape(s.text)}”`;
+      if (s.kind === 'quote') return `“${escape(s.text).replace(/\r\n?|\n/g, '<br>')}”`;
       return escape(s.text);
     })
     .join('');
@@ -36,7 +43,8 @@ function itemLines(items = [], report, tail = '') {
       const { shown, command } = itemText(steps ? stripStep(item) : item, report);
       const marker = steps ? `${n + 1}. ` : '- ';
       const pad = ' '.repeat(2 + marker.length);
-      const fence = command === null ? '' : `\n\n${pad}\`\`\`\n${pad}${command}\n${pad}\`\`\`\n`;
+      const delimiter = command === null ? '' : backticks(command, 3);
+      const fence = command === null ? '' : '\n\n' + [delimiter, ...command.split(/\r?\n/), delimiter].map(line => pad + line).join('\n') + '\n';
       return `\n  ${marker}${shown}${n === items.length - 1 ? tail : ''}${fence}`;
     })
     .join('');
@@ -61,7 +69,7 @@ function actionBlock(action, report) {
 function mermaidBlock(diagram) {
   const source = diagram.source.replace(/\s+$/, '');
   const titled = diagram.hideTitle || /^\s*---/.test(source) ? source : ['---', `title: ${JSON.stringify(diagram.title.replace(/\s+/g, ' ').trim())}`, '---', source].join('\n');
-  const fence = '`'.repeat(Math.max(3, ...[...source.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  const fence = backticks(titled, 3);
   return `${fence}mermaid\n${titled}\n${fence}`;
 }
 
@@ -104,7 +112,7 @@ export function renderMarkdown(report, profile, media = {}) {
       if (findings.length) out.push(findings.join('\n'));
       for (const id of sub.tableRefs ?? []) {
         const t = find('tables', id);
-        out.push(table(t.columns.map((c) => escape(c.label)), t.rows.map((row) => row.cells.map((cell) => inline(cell, report, { bold: false })))));
+        out.push(table(t.columns.map((c) => escape(c.label)), t.rows.map((row) => row.cells.map((cell) => inline(cell, report, { bold: false, inCell: true })))));
       }
       for (const id of sub.chartRefs ?? []) {
         const chart = find('charts', id);

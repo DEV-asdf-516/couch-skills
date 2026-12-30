@@ -80,6 +80,15 @@ test('an unknown attribute fails the schema with exit 2 at its line', () => {
   assert.match(run.stdout, new RegExp(`^INPUT ${line}:\\d+ schema: unknown attribute "badge" \\[badge\\]$`, 'm'));
 });
 
+test('a source with only a locator explains the two alternatives once', () => {
+  const report = fixture();
+  delete report.sources[0].file;
+  const result = freeze(workspace(report, { frozen: false }));
+  assert.deepEqual(ids(result), ['INPUT']);
+  assert.equal(result.diagnostics[0].astPath, '/sources/0');
+  assert.match(result.diagnostics[0].message, /either "file" or "url"/);
+});
+
 test('an unknown top-level node and a bad token are input errors', async () => {
   const unknown = fixture();
   unknown.kpiTiles = [];

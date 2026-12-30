@@ -9,7 +9,6 @@ use couch_toss::cli::{
     AllowOptions, CheckOptions, ClipCommand, Provider, ResolveOptions, RunOptions, ScopeOptions,
     SetupOptions, StopOptions, TurnsOptions,
 };
-use couch_toss::outbound::{APPROVALS_FILE, Approvals};
 use couch_toss::protocol::CheckStatus;
 use couch_toss::run::{self, Parts, Step};
 use couch_toss::snapshot::{self, Scope};
@@ -237,11 +236,9 @@ pub(super) fn check(options: &CheckOptions) -> Result<(), Error> {
 }
 
 pub(super) fn allow(options: &AllowOptions) -> Result<(), Error> {
-    let work = Work::open()?;
-    let approvals = work.workflow.read::<Approvals>(APPROVALS_FILE)?;
-    let mut approvals = approvals.map_or_else(Approvals::default, |stored| stored.value);
-    approvals.allow(&options.path, &options.sha256)?;
-    work.replace(APPROVALS_FILE, approvals)?;
+    let store = Store::open(Path::new("."))?;
+    let session = current_session()?;
+    known_workflow(&store, &session)?.approve(&session, &options.path, &options.sha256)?;
     print(&json!({"allowed": options.path, "sha256": options.sha256}))
 }
 

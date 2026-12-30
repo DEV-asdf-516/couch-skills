@@ -90,7 +90,7 @@ API 키, 토큰, 인증 헤더, private key, 비밀번호 값은 `[REDACTED:<규
 
 | 대상 | 상태 |
 | --- | --- |
-| Claude Code 2.1.227 ~ 2.1.346 | 실제 기록으로 형식 확인 |
+| Claude Code 2.1.227 ~ 2.1.358 | 실제 기록으로 형식 확인 |
 | Codex 0.139.0 ~ 0.174.0-alpha.17 | 실제 기록으로 형식 확인 |
 | Antigravity `~/.gemini/antigravity` | VS Code 확장 1.14.0 의 기록으로 형식 확인. App 자체는 미검증 |
 | Antigravity CLI, 독립 실행형 IDE | 미검증. 같은 행 형식으로 엄격하게 읽고 `unverified` 로 표시 |

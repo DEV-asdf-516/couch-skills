@@ -73,6 +73,7 @@ export function formatResult(result, { json = false } = {}) {
     lines.push(`${d.ruleId} ${d.line}:${d.column} ${d.message}${d.field ? ` [${d.field}]` : ''}`);
   }
   if (printed.length > MAX_LINES) lines.push(`... ${printed.length - MAX_LINES} more`);
+  if (command === 'export' && status === 'ok') for (const path of result.outputs ?? []) lines.push('output: ' + path);
   if (result.applied) lines.push(fixLine(result));
   lines.push(
     status === 'ok'

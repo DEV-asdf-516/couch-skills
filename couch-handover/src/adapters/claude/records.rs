@@ -179,6 +179,53 @@ pub(super) struct Identity {
     pub(super) is_agent: bool,
 }
 
+// A Claude fork can start with a verbatim prefix of the original transcript.
+// Require both the recorded fork and a graph edge at each change of session.
+fn fork_id(rows: &[Row]) -> Option<&str> {
+    let mut current = None;
+    let mut seen = BTreeSet::new();
+    let mut parents = BTreeSet::new();
+    let mut forks = BTreeSet::new();
+    for row in rows {
+        let record = &row.value;
+        if text(record, "type") == Some("derived-from")
+            && let Some(id) = text(record, "sessionId")
+            && let Some(links) = record.get("sessions").and_then(Value::as_array)
+        {
+            for link in links.iter().filter_map(Value::as_object) {
+                if text(link, "via") == Some("fork")
+                    && let Some(parent) = text(link, "id")
+                {
+                    forks.insert((id, parent));
+                }
+            }
+        }
+        let Some(uuid) = text(record, "uuid") else {
+            continue;
+        };
+        if flag(row, "isSidechain") {
+            return None;
+        }
+        let id = text(record, "sessionId")?;
+        if current != Some(id) {
+            if !seen.insert(id) {
+                return None;
+            }
+            if let Some(previous) = current {
+                if !forks.contains(&(id, previous))
+                    || !parents.contains(text(record, "parentUuid")?)
+                {
+                    return None;
+                }
+                parents.clear();
+            }
+            current = Some(id);
+        }
+        parents.insert(uuid);
+    }
+    current
+}
+
 impl Identity {
     pub(super) fn of(rows: &[Row]) -> Result<Self, Error> {
         let mut sessions = BTreeSet::new();
@@ -195,11 +242,15 @@ impl Identity {
                 sessions.extend(identifier(row, "sessionId")?);
             }
         }
-        let mut sessions = sessions.into_iter();
-        let (Some(native), None) = (sessions.next(), sessions.next()) else {
+        let native = match sessions.len() {
+            0 => None,
+            1 => sessions.first().copied(),
+            _ => fork_id(rows),
+        };
+        let Some(native) = native else {
             return Err(Error::source(
                 "UNSUPPORTED_FORMAT",
-                "the source does not record exactly one Claude session id",
+                "the source does not identify one Claude session or a linked fork",
             ));
         };
         let mut agents = agents.into_iter();

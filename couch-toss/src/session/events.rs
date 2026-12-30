@@ -141,7 +141,29 @@ pub(super) fn describe(denial: &Value) -> String {
     let Some(target) = target else {
         return tool.to_owned();
     };
-    let target = outbound::screen(target);
-    let words: Vec<_> = target.split_whitespace().collect();
-    format!("{tool}: {}", words.join(" "))
+    // A rejected command can contain a whole script or document in a heredoc.
+    let first = target.lines().next().unwrap_or_default();
+    let screened = outbound::screen(first);
+    let preview: String = screened.chars().take(240).collect();
+    let more = if target.len() > first.len() || preview.len() < screened.len() {
+        " …"
+    } else {
+        ""
+    };
+    format!("{tool}: {preview}{more}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn denied_commands_leave_the_payload_out_of_the_report() {
+        let denial =
+            json!({"tool_name":"Bash","tool_input":{"command":"cat <<'END'\nprivate text\nEND"}});
+        assert_eq!(describe(&denial), "Bash: cat <<'END' …");
+        let denial = json!({"tool_name":"Bash","tool_input":{"command":"가".repeat(400)}});
+        assert_eq!(describe(&denial).chars().count(), 248);
+    }
 }

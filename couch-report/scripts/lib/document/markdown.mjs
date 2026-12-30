@@ -18,20 +18,24 @@ function mdHtml(m, node, astPath) {
   }
 }
 
+function appendText(m, start, end, lines) {
+  const raw = m.source.slice(start, end);
+  let at = 0;
+  for (const quoted of raw.matchAll(/“[^”\n]*”/gu)) {
+    if (quoted.index > at) lines.at(-1).push({ raw: raw.slice(at, quoted.index), start: start + at });
+    lines.at(-1).push({ raw: PLACEHOLDER, start: start + quoted.index, fixed: true, identity: quoted[0] });
+    at = quoted.index + quoted[0].length;
+  }
+  if (at < raw.length) lines.at(-1).push({ raw: raw.slice(at), start: start + at });
+}
+
 function mdInline(m, nodes, astPath, lines, context) {
   for (const [i, node] of nodes.entries()) {
     const path = `${astPath}/${i}`;
     const start = node.position.start.offset;
     switch (node.type) {
       case 'text': {
-        const raw = m.source.slice(start, node.position.end.offset);
-        let at = 0;
-        for (const quoted of raw.matchAll(/“[^”\n]*”/gu)) {
-          if (quoted.index > at) lines.at(-1).push({ raw: raw.slice(at, quoted.index), start: start + at });
-          lines.at(-1).push({ raw: PLACEHOLDER, start: start + quoted.index, fixed: true });
-          at = quoted.index + quoted[0].length;
-        }
-        if (at < raw.length) lines.at(-1).push({ raw: raw.slice(at), start: start + at });
+        appendText(m, start, node.position.end.offset, lines);
         break;
       }
       case 'break':
@@ -47,13 +51,13 @@ function mdInline(m, nodes, astPath, lines, context) {
         break;
       case 'link':
         m.links.push({ href: node.url, text: normalizeDisplay(mdText(node)).text.trim(), ...m.position(start), astPath: path });
-        lines.at(-1).push({ raw: PLACEHOLDER, start, fixed: true });
+        lines.at(-1).push({ raw: PLACEHOLDER, start, fixed: true, identity: m.source.slice(start, node.position.end.offset) });
         break;
       case 'html':
         mdHtml(m, node, path);
         break;
       default:
-        lines.at(-1).push({ raw: PLACEHOLDER, start, fixed: true });
+        lines.at(-1).push({ raw: PLACEHOLDER, start, fixed: true, identity: m.source.slice(start, node.position.end.offset) });
     }
   }
 }
@@ -81,7 +85,7 @@ function mdItem(m, item, astPath) {
       const start = body.position.start.offset;
       const raw = m.source.slice(start, body.position.end.offset);
       const cut = raw.indexOf(':') + 1;
-      lines.at(-1).push({ raw: raw.slice(cut), start: start + cut });
+      appendText(m, start + cut, body.position.end.offset, lines);
       mdInline(m, child.children.slice(bold ? 2 : 1), path, lines, 'body');
     } else {
       if (lines.at(-1).length) lines.push([]);
@@ -92,7 +96,10 @@ function mdItem(m, item, astPath) {
 }
 
 export function parseMarkdown(m) {
-  const tree = fromMarkdown(m.source, { extensions: [gfmTable()], mdastExtensions: [gfmTableFromMarkdown()] });
+  // A line break in a quotation is an inline element in the rendered
+  // Markdown. Keep each quote in one text node without shifting offsets.
+  const source = m.source.replace(/“[^”\n]*”/gu, quote => quote.replaceAll('<br>', '    '));
+  const tree = fromMarkdown(source, { extensions: [gfmTable()], mdastExtensions: [gfmTableFromMarkdown()] });
   tree.children.forEach((node, i) => {
     const astPath = `/children/${i}`;
     const at = { ...m.position(node.position.start.offset), astPath };

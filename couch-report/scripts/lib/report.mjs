@@ -28,6 +28,11 @@ export function validateReport(report, locate, file) {
         field = error.params.missingProperty;
         message = `schema: missing "${field}"`;
       }
+      if (/^\/sources\/\d+$/.test(pointer) &&
+          (error.keyword === 'anyOf' || (error.keyword === 'required' && ['file', 'url'].includes(field)))) {
+        message = 'schema: source needs either "file" or "url". A locator only identifies a position within the source';
+        field = 'source';
+      }
       const key = `${pointer} ${message}`;
       if (seen.has(key)) continue;
       seen.add(key);

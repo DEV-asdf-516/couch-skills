@@ -1,5 +1,7 @@
 import { normalizeDisplay } from '../text.mjs';
 
+export const SOURCES_HEADING = /^(출처|참고|근거)/;
+
 export const PLACEHOLDER = '\uFFFC';
 export const ACTION_FIELDS = {
   조치: { role: 'action', field: 'do' },
@@ -60,7 +62,8 @@ export function makeUnit(m, pieces, astPath) {
     return base.fixed ? base.start : base.start + (r - base.at);
   };
   const pos = (index) => m.position(offset(index));
-  return { text, astPath, pos, ...pos(Math.max(0, text.search(/\S/))) };
+  const protectedText = pieces.filter(p => p.fixed).map(p => p.identity);
+  return { text, protectedText, astPath, pos, ...pos(Math.max(0, text.search(/\S/))) };
 }
 
 export const units = (m, lines, astPath) => lines.map((pieces) => makeUnit(m, pieces, astPath)).filter(Boolean);
@@ -88,6 +91,7 @@ export function assignRoles(m) {
       role,
       field,
       raw: unit.text,
+      protectedText: unit.protectedText,
       nodes: [],
       action: undefined,
       line: unit.line,
@@ -100,7 +104,7 @@ export function assignRoles(m) {
     if (block.type === 'heading') {
       const title = stripNumbering(block.unit?.text ?? '');
       if (block.depth === 1) zone = 'title';
-      else if (block.depth === 2) zone = /^(출처|참고|근거)/.test(title) ? 'sources' : 'body';
+      else if (block.depth === 2) zone = SOURCES_HEADING.test(title) ? 'sources' : 'body';
       else if (block.depth === 3 && zone !== 'body' && zone !== 'sources') zone = title === '요약' ? 'summary' : title === '권장 조치안' ? 'recommend' : zone;
       block.zone = zone;
     } else if (block.type === 'paragraph') {

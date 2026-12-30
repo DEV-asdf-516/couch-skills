@@ -7,7 +7,7 @@ Claude Code에서 쓰는 개인 스킬 모음입니다. 폰으로 하는 코드 
 | 스킬 | 하는 일 | 필요한 것 |
 | --- | --- | --- |
 | [couch-review](couch-review/SKILL.md) | 커밋 전 변경을 비공개 claude.ai 페이지로 올립니다. 폰에서 줄마다 코멘트를 남기고 반영을 요청하면 코드를 고쳐 같은 URL로 다시 올립니다. | Node.js, Git, claude.ai Artifact 도구 |
-| [couch-report](couch-report/SKILL.md) | `report.json`에 적은 내용을 검사한 뒤 HTML이나 Markdown 보고서로 내보냅니다. 수치와 조건이 바뀌었는지, 화면이 제대로 그려지는지도 검사합니다. | Node.js 24 이상, npm, 렌더 검사용 Chromium |
+| [couch-report](couch-report/SKILL.md) | `report.json`에 적은 내용을 검사한 뒤 HTML, Markdown 또는 PDF 보고서로 내보냅니다. 수치와 조건이 바뀌었는지, 화면이 제대로 그려지는지도 검사합니다. | Node.js 24 이상, npm, 렌더 검사용 Chromium |
 | [couch-prose](couch-prose/SKILL.md) | 메일, 메신저, 공지, PR 설명에 쓸 한국어 글을 쓰고, 어색한 표현이 남았는지 검사합니다. | Node.js |
 | [couch-handover](couch-handover/README.md) | Claude Code, Codex, Antigravity의 로컬 대화 기록을 파일 하나로, 또는 토큰 수에 맞춰 여러 파일로 나누어 내보냅니다. 다른 LLM 세션에 첨부해 대화를 이어 갈 수 있습니다. | macOS 또는 Linux |
 | [couch-toss](couch-toss/README.md) | 변경을 ChatGPT 프로젝트에 보내 리뷰받고, 지적 검증·수정·테스트·재리뷰를 끝날 때까지 반복합니다. **[OpenAI 약관 위험](#couch-toss를-쓰기-전에)이 있습니다.** | macOS 또는 Linux, Git, Claude in Chrome, `Extra High`를 쓸 수 있는 ChatGPT 요금제 |
@@ -109,7 +109,7 @@ node couch-report/scripts/cli.mjs doctor
 
 ### couch-handover, couch-toss
 
-둘 다 Rust가 필요합니다. 쓸 스킬의 명령만 실행합니다.
+둘 다 Rust가 필요합니다. 쓸 스킬의 명령만 실행합니다. 스킬은 `~/.claude/skills/<이름>/bin/<이름>` 에 실행 파일이 있으면 그 파일을 우선 사용합니다. 이 경로에 별도 복사본이 있다면 PATH의 실행 파일과 버전이 같은지 `--version` 으로 확인합니다.
 
 ```bash
 cargo install --locked --path couch-handover
@@ -126,6 +126,7 @@ Claude Code에서 스킬 이름을 부르거나 할 일을 말합니다.
 | 리뷰 페이지의 코멘트를 코드에 반영하기 | `코멘트 반영해` |
 | 보고서 쓰기 | `/couch-report 지난달 API 비용 분석 보고서 써 줘` |
 | 보고서 페이지의 코멘트 반영하기 | `보고서 코멘트 반영해` |
+| 인쇄용 PDF 만들기 | `/couch-report 이 문서를 A4 PDF로 내보내 줘` |
 | 공지 쓰기 | `/couch-prose 금요일 서버 점검 공지 써 줘` |
 | 현재 대화의 최근 20턴 내보내기 | `/couch-handover 최근 20턴` |
 | 현재 대화를 5만 토큰 이하 파일로 나누어 내보내기 | `/couch-handover 5만 토큰씩 나눠 줘` |

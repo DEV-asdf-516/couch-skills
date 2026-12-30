@@ -16,18 +16,24 @@ def stats(argv, log_path):
     weekly = "--weekly" in argv
     since = (datetime.date.today() - datetime.timedelta(days=days - 1)).isoformat()
     rows = {}
-    for path in sorted(glob.glob(log_path + "*")):
+    for path in sorted(glob.glob(glob.escape(log_path) + "*")):
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
                     r = json.loads(line)
                 except ValueError:
                     continue
-                day = (r.get("ts") or "")[:10]
+                if not isinstance(r, dict) or not isinstance(r.get("ts"), str):
+                    continue
+                day = r["ts"][:10]
+                try:
+                    date = datetime.date.fromisoformat(day)
+                except ValueError:
+                    continue
                 if day < since:
                     continue
                 if weekly:
-                    y, w, _ = datetime.date.fromisoformat(day).isocalendar()
+                    y, w, _ = date.isocalendar()
                     day = f"{y}-W{w:02d}"
                 row = rows.setdefault(day, {c: 0 for c in STATS_COLS})
                 row["req"] += 1
@@ -61,3 +67,16 @@ def stats(argv, log_path):
     print("period      " + " ".join(f"{c:>9}" for c in STATS_COLS))
     for key in sorted(rows):
         print(f"{key:<11} " + " ".join(f"{rows[key][c]:>9}" for c in STATS_COLS))
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="couch-proxy stats")
+    parser.add_argument("log_path", help=argparse.SUPPRESS)
+    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--weekly", action="store_true")
+    options = parser.parse_args()
+    if not 1 <= options.days <= datetime.date.today().toordinal():
+        parser.error("--days must be positive and within the calendar range")
+    stats(["--days", str(options.days)] + (["--weekly"] if options.weekly else []), options.log_path)

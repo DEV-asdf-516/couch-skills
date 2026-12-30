@@ -28,8 +28,9 @@ impl<'a> Graph<'a> {
             let Some(uuid) = identifier(row, "uuid")? else {
                 continue;
             };
-            graph.parents.extend(identifier(row, "parentUuid")?);
+            let parent = identifier(row, "parentUuid")?;
             let Some(&first) = graph.by_uuid.get(uuid) else {
+                graph.parents.extend(parent);
                 graph.by_uuid.insert(uuid, index);
                 graph.last = Some(index);
                 continue;
@@ -87,6 +88,7 @@ impl<'a> Graph<'a> {
         let Some(tail) = self.last else {
             return Ok(HashSet::new());
         };
+        let tail = self.terminal(tail)?;
         let path = self.path_to(tail)?;
         match recorded_leaf {
             Some(leaf) if !path.contains(&leaf) => Err(Error::selection(
@@ -99,6 +101,46 @@ impl<'a> Graph<'a> {
             )),
             _ => Ok(path),
         }
+    }
+
+    // A deferred attachment can be flushed after the assistant rows that
+    // reference it. The usual case needs no reverse index. In the rare
+    // out-of-order case, offer only leaves that --branch can actually select.
+    fn terminal(&self, tail: usize) -> Result<usize, Error> {
+        if !self.parents.contains(self.uuid(tail)) {
+            return Ok(tail);
+        }
+        let mut children = HashMap::<&str, Vec<usize>>::new();
+        for &index in self.by_uuid.values() {
+            if let Some(parent) = text(&self.rows[index].value, "parentUuid") {
+                children.entry(parent).or_default().push(index);
+            }
+        }
+        let mut pending = vec![tail];
+        let mut leaves = Vec::new();
+        let mut visited = HashSet::new();
+        while let Some(index) = pending.pop() {
+            if !visited.insert(index) {
+                return Err(self.broken_link(index));
+            }
+            match children.get(self.uuid(index)) {
+                Some(next) => pending.extend(next),
+                None => leaves.push(index),
+            }
+        }
+        if let [leaf] = leaves.as_slice() {
+            return Ok(*leaf);
+        }
+        leaves.sort_unstable();
+        let choices = leaves
+            .iter()
+            .map(|&i| self.uuid(i))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Err(Error::selection(
+            "AMBIGUOUS_BRANCH",
+            format!("several leaves follow the last row; select one with --branch: {choices}"),
+        ))
     }
 
     fn recorded_leaf(&self) -> Result<Option<usize>, Error> {

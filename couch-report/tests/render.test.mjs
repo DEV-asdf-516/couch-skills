@@ -274,3 +274,56 @@ test('hideSources leaves the sources section out of both formats', async () => {
   assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
   for (const file of built.outputs) assert.doesNotMatch(readFileSync(file, 'utf8'), /\d+\\?\. 출처/);
 });
+
+test('the same action status and distinct code references are not duplicate claims', async () => {
+  const report = bothFormats(fixture('perf'));
+  report.actions[1].status = report.actions[0].status;
+  report.entities.push({ id: 'ent-next', text: 'settle-step-store', kind: 'identifier' });
+  report.sections[0].subsections[0].paragraphs = [['{e:ent-step} 담당자 확인', '{e:ent-next} 담당자 확인']];
+  const result = await buildReport(workspace(report));
+  assert.equal(result.status, 'ok', JSON.stringify(result.diagnostics));
+  report.sections[0].subsections[0].paragraphs[0][1] = '{e:ent-step} 담당자 확인';
+  const duplicate = await buildReport(workspace(report));
+  assert.ok(duplicate.diagnostics.some(d => d.ruleId === 'PROSE-008'));
+});
+
+test('rendered tables follow their own schema even with identical or escaped headers and a chart between them', async () => {
+  const report = bothFormats(fixture('perf'));
+  const first = report.tables[0];
+  first.columns[0].label = '대상_이름';
+  report.entities.push({ id: 'ent-long', text: '옛 처리 시간 기준을 관리하는 정산 업무 담당 부서', kind: 'name' });
+  first.rows[0].cells[0] = '{e:ent-long}';
+  const second = structuredClone(first);
+  second.id = 't-extra';
+  second.columns[0].kind = 'text';
+  second.rows[0].cells[0] = '실행 중간에 다음 처리를 먼저 시작해도 되는지 확인';
+  report.tables.unshift(second);
+  report.sections[0].subsections[1].tableRefs = [second.id];
+  const result = await buildReport(workspace(report));
+  assert.equal(result.status, 'ok', JSON.stringify(result.diagnostics));
+});
+
+test('a command containing a pipe or a backtick survives a Markdown table', async () => {
+  const report = bothFormats(fixture('perf'));
+  const command = "printf 'sample' | grep `target`";
+  report.entities.push({ id: 'ent-cli', text: command, kind: 'command' });
+  report.tables[0].rows[0].cells[0] = '{e:ent-cli}';
+  const built = await buildReport(workspace(report));
+  assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
+  const markdown = readFileSync(built.outputs[1], 'utf8');
+  assert.ok(markdown.includes(command.replace('|', '\\|')));
+});
+
+test('a multiline quote keeps blank lines without creating a new Markdown item or heading', async () => {
+  const report = bothFormats(fixture('perf'));
+  const source = '여기까지입니다.\n\n- 변경·취소 바랍니다.\n## 안내';
+  report.quotes.push({ id: 'q-note', sourceRef: 'src-runlog', text: source });
+  report.findings[0].items = ['문의 원문 {q:q-note}'];
+  report.actions[0].do = '문의 원문 {q:q-note} 공유';
+  const built = await buildReport(workspace(report));
+  assert.equal(built.status, 'ok', JSON.stringify(built.diagnostics));
+  const [html, md] = built.outputs.map(file => readFileSync(file, 'utf8'));
+  assert.ok(html.includes('<q>' + source + '</q>'));
+  assert.ok(md.includes('“여기까지입니다.<br><br>- 변경·취소 바랍니다.<br>\\#\\# 안내”'));
+  assert.ok(!md.includes('\n- 변경'));
+});

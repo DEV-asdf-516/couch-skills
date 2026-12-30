@@ -6,7 +6,7 @@ use crate::model::Error;
 use crate::snapshot::Row;
 
 const OLDEST_VERIFIED: [u32; 3] = [2, 1, 227];
-const NEWEST_VERIFIED: [u32; 3] = [2, 1, 346];
+const NEWEST_VERIFIED: [u32; 3] = [2, 1, 358];
 
 const TELEMETRY: Rule = Some("telemetry");
 const ATTACHMENT: Rule = Some("attachment");
@@ -55,6 +55,7 @@ pub(super) const KNOWN_TYPES: &[(&str, &str, Rule)] = &[
     ("system", "stop_hook_summary", TELEMETRY),
     ("system", "api_error", TELEMETRY),
     ("system", "informational", TELEMETRY),
+    ("system", "away_summary", TELEMETRY),
     ("system", "model_refusal_no_fallback", TELEMETRY),
     ("system", "model_refusal_fallback", TELEMETRY),
     ("system", "turn_duration", TELEMETRY),
@@ -70,6 +71,7 @@ pub(super) const KNOWN_TYPES: &[(&str, &str, Rule)] = &[
     ("attachment", "deferred_tools_delta", ATTACHMENT),
     ("attachment", "mcp_instructions_delta", ATTACHMENT),
     ("attachment", "date", ATTACHMENT),
+    ("attachment", "language", ATTACHMENT),
     ("attachment", "remote_session_change", ATTACHMENT),
     ("attachment", "model", ATTACHMENT),
     ("attachment", "session_context", ATTACHMENT),
@@ -88,6 +90,7 @@ pub(super) const KNOWN_TYPES: &[(&str, &str, Rule)] = &[
     ("attachment", "structured_output", ATTACHMENT),
     ("attachment", "batching_reminder_sent", ATTACHMENT),
     ("attachment", "file", ATTACHMENT),
+    ("attachment", "pdf_reference", ATTACHMENT),
     ("attachment", "compact_file_reference", ATTACHMENT),
     ("attachment", "thinking_drop", ATTACHMENT),
     ("attachment", "invoked_skills", ATTACHMENT),
@@ -156,7 +159,7 @@ pub(super) fn provider_versions(rows: &[Row]) -> Result<(Vec<String>, u64), Erro
     let is_verified = |version: &&str| {
         let parts: Option<Vec<u32>> = version.split('.').map(|part| part.parse().ok()).collect();
         parts.is_some_and(|parts| {
-            parts[..] >= OLDEST_VERIFIED[..] && parts[..] <= NEWEST_VERIFIED[..]
+            parts.len() == 3 && parts[..] >= OLDEST_VERIFIED[..] && parts[..] <= NEWEST_VERIFIED[..]
         })
     };
     let unverified = versions

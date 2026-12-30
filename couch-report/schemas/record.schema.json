@@ -30,7 +30,7 @@
         "required": ["path", "format", "sha256"],
         "properties": {
           "path": { "type": "string" },
-          "format": { "enum": ["html", "md"] },
+          "format": { "enum": ["html", "md", "pdf"] },
           "sha256": { "$ref": "#/$defs/sha256" }
         }
       }

@@ -1,5 +1,5 @@
 const REPORT_COMMANDS = ['init', 'audit', 'freeze', 'lint', 'fix', 'build', 'check', 'export', 'install', 'uninstall', 'doctor', 'explain'];
-const REVIEW_COMMANDS = ['plan', 'remap', 'build', 'ack', 'published', 'link'];
+const REVIEW_COMMANDS = ['pages', 'plan', 'remap', 'build', 'ack', 'registered', 'published', 'link'];
 const TOSS_COMMANDS = ['setup', 'run', 'scope', 'check', 'resolve', 'turns', 'status', 'stop', 'allow', 'clip', 'hook'];
 const NODE_SCRIPTS = [
   { skill: 'couch-report', script: /(?:^|\/)couch-report\/scripts\/(cli|lint|rules-doc)\.mjs$/, subcommand: reportSubcommand },

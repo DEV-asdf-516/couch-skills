@@ -79,13 +79,15 @@ function reviewWorkspace(t, tree, count) {
   const names = Array.from({ length: count }, (_, i) => `src/file-${String(i).padStart(3, '0')}.txt`);
   mkdirSync(join(repo, 'src'));
   for (const name of names) writeFileSync(join(repo, name), 'first\n');
-  const sync = (command, input) => exec(process.execPath, [join(work, 'couch-review/scripts/sync.mjs'), repo, command], { env, input });
+  const sync = (command, input, ...args) => exec(process.execPath, [join(work, 'couch-review/scripts/sync.mjs'), repo, command, ...args], { env, input });
   return { repo, names, sync };
 }
 
 export function reviewRows(t, tree, label) {
   const large = reviewWorkspace(t, tree, 112);
   large.sync('build');
+  writeFileSync(join(large.repo, '.git/couch-review/artifact.json'), JSON.stringify({ slug: 'bench' }));
+  large.sync('published', '', 'v1');
   for (const name of large.names) writeFileSync(join(large.repo, name), 'second\n');
   const planned = large.sync('plan');
   const queries = planned.stdout.split('\n').filter((line) => /db_query/.test(line)).join('\n');

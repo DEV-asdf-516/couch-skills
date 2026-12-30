@@ -14,7 +14,7 @@ trigger: /couch-handover
 
    | 요청 | 인자 |
    | --- | --- |
-   | 현재 세션 | 선택 인자 없음 |
+   | 현재 Claude Code 대화 | `--provider claude` (다른 도구에서 물려받은 세션 ID와 구분) |
    | 특정 세션, 특정 파일 | `--session <id>`, `--input <파일>` |
    | 공급자의 가장 최근 세션 | `--provider claude\|codex\|antigravity --latest` |
    | 특정 폴더의 세션, Antigravity 저장소 | `--cwd <폴더>`, `--host cli\|app\|ide` (`--session` 또는 `--latest` 와 함께) |
@@ -26,8 +26,8 @@ trigger: /couch-handover
    | 세션 목록 | `couch-handover list` 와 `--provider`, `--cwd`, `--host`. 기본 20개, 전부는 `--all`, 개수는 `--limit <N>` |
 
    그 밖의 옵션은 `couch-handover --help` 에 있다.
-2. 명령을 한 번 실행한다. `<이 폴더>/bin/couch-handover` 가 있으면 `couch-handover` 대신 그 경로로 실행한다. 둘 다 없으면 `npx couch-skills@latest install couch-handover` 로 설치하라고 알리고 멈춘다.
-3. stderr 의 `output:` 경로, `format:` 줄(`--format auto` 일 때만 나온다)이나 `parts:` 줄(`--split-tokens` 일 때만 나온다), `warning[코드]` 와 `error[코드]` 의 코드만 전한다. 문구는 옮겨 적지 않는다. 코드의 뜻은 `references/schema.md` 에 있다.
+2. 같은 셸에서 실행 파일을 고른 뒤 한 번 실행한다. `h="$HOME/.claude/skills/couch-handover/bin/couch-handover"; [ -x "$h" ] || h=couch-handover` 다음에 `"$h" --provider claude --last 20` 처럼 인자를 따로 준다. 둘 다 없으면 `npx couch-skills@latest install couch-handover` 로 설치하라고 알리고 멈춘다.
+3. stderr 의 `output:` 경로, `format:` 줄(`--format auto` 일 때만 나온다)이나 `parts:` 줄(`--split-tokens` 일 때만 나온다), `warning[코드]` 와 `error[코드]` 의 코드만 전한다. 문구는 옮겨 적지 않는다. 전송도 요청받으면 성공한 이번 실행의 출력만 보낸다. 코드의 뜻은 `references/schema.md` 에 있다.
 
 ## 실패했을 때
 
@@ -35,6 +35,8 @@ trigger: /couch-handover
 - `OUTPUT_EXISTS` 면 다른 파일 이름을 쓸지 덮어쓸지 묻는다.
 - `OUTPUT_HAS_OTHER_FILES` 나 `OUTPUT_NOT_VERIFIED` 면 다른 폴더 이름을 묻는다. 폴더 안의 파일을 지우거나 옮기지 않는다.
 - 예산을 말하지 않고 나눠 달라고 하면 파일 하나의 최대 토큰 수를 묻는다. `TOKEN_BUDGET_EXCEEDED` 면 오류에 나온 필요 토큰 수를 전하고 예산을 올릴지 묻는다.
+- `UNKNOWN_RECORD` 는 종류와 첫 줄 번호를 함께 알린다. 사용자가 모르는 종류를 빼도 된다고 할 때만 `--allow-unknown` 으로 다시 실행하고 제외 경고를 전한다.
+- `AMBIGUOUS_BRANCH` 는 후보를 보여 주고 선택받은 `--branch` 로만 재시도한다.
 - 그 밖의 오류는 코드만 전하고 멈춘다. 옵션을 바꿔 다시 시도하지 않는다.
 
 ## 하지 않는 것

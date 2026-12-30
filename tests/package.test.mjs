@@ -99,6 +99,24 @@ test('couch-proxy installs as an executable CLI and leaves settings alone until 
   assert.equal(readFileSync(settings, 'utf8'), '{}');
 });
 
+test('proxy stats reads existing and rotated logs without setup or running a legacy script', () => {
+  const home = tempDir();
+  const dir = join(home, 'legacy [proxy]');
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'advisor_proxy.py'), 'raise RuntimeError("unexpected legacy script")');
+  const row = JSON.stringify({ ts: new Date().toISOString(), status: 200, outcome: 'ok' });
+  writeFileSync(join(dir, 'advisor-proxy.jsonl'), [row, 'null', 'partial', '{"ts":"wrong"}'].join('\n'));
+  writeFileSync(join(dir, 'advisor-proxy.jsonl.1'), row);
+  const env = { ...process.env, HOME: home, COUCH_PROXY_DIR: dir };
+  const stats = (...args) => spawnSync(process.execPath, [join(root, 'couch-proxy/cli.mjs'), 'stats', ...args], { env, encoding: 'utf8' });
+  const weekly = stats('--weekly');
+  assert.equal(weekly.status, 0, weekly.stderr);
+  assert.match(weekly.stdout, /^\d{4}-W\d{2}\s+2\s/m);
+  assert.equal(stats('--days', '0').status, 2);
+  assert.equal(existsSync(join(dir, 'couch-proxy.json')), false);
+  assert.equal(existsSync(join(home, '.claude/settings.json')), false);
+});
+
 test('couch-skills proxy forwards to the installed CLI, and disable leaves a route it has no record of', () => {
   const dir = unpacked();
   const home = tempDir();

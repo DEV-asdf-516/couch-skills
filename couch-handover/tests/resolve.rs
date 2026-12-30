@@ -103,6 +103,51 @@ fn contents(document: &Value) -> Vec<&Value> {
     events.iter().map(|event| &event["content"]).collect()
 }
 
+#[test]
+fn a_fork_with_a_copied_prefix_uses_the_child_id_and_directory() {
+    let roots = Roots::empty();
+    let prefix = json!({"type":"user","uuid":"u1","sessionId":"original","cwd":"/before","version":"2.1.358","timestamp":"2026-01-01T00:00:00Z","origin":{"kind":"human"},"message":{"role":"user","content":"before"}});
+    let link = json!({"type":"derived-from","sessionId":"child","sessions":[{"id":"original","via":"fork"}]});
+    let next = json!({"type":"user","uuid":"u2","parentUuid":"u1","sessionId":"child","cwd":"/after","version":"2.1.358","timestamp":"2026-01-02T00:00:00Z","origin":{"kind":"human"},"message":{"role":"user","content":"after"}});
+    roots.add(
+        "claude/projects/-demo/original.jsonl",
+        format!("{prefix}\n").as_bytes(),
+    );
+    let child = "claude/projects/-demo/child.jsonl";
+    // The copied history may extend beyond the first discovery chunk.
+    let notice =
+        json!({"type":"last-prompt","sessionId":"original","lastPrompt":"x".repeat(70_000)});
+    roots.add(
+        child,
+        format!("{prefix}\n{notice}\n{link}\n{next}\n").as_bytes(),
+    );
+    let exported = roots.export(&["--session", "child", "--cwd", "/after"]);
+    assert_eq!(contents(&exported), [&json!("before"), &json!("after")]);
+    assert_eq!(
+        contents(&roots.export(&["--session", "original"])),
+        [&json!("before")]
+    );
+    assert_eq!(
+        contents(&roots.export(&["--session", "child", "--include-ancestors"])),
+        contents(&exported)
+    );
+
+    for invalid in [
+        format!("{prefix}\n{next}\n"),
+        format!("{prefix}\n{link}\n{next}\n").replace("fork", "clear"),
+        format!("{prefix}\n{link}\n{next}\n")
+            .replace("\"parentUuid\":\"u1\"", "\"parentUuid\":null"),
+        format!("{prefix}\n{link}\n{next}\n{prefix}\n"),
+    ] {
+        roots.add(child, invalid.as_bytes());
+        roots.fails(
+            &["--input", roots.path(child).to_str().unwrap()],
+            4,
+            "UNSUPPORTED_FORMAT",
+        );
+    }
+}
+
 fn ids(lines: &[String]) -> Vec<&str> {
     lines
         .iter()

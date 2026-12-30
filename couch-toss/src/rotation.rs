@@ -87,7 +87,7 @@ pub(crate) fn recover(run: &mut Run, parts: &Parts) -> Result<(), Error> {
         if let Some(successor) = &rotation.successor
             && !rotation.is_transferred()
         {
-            end_session(successor);
+            end_session(successor)?;
         }
         return Ok(());
     }

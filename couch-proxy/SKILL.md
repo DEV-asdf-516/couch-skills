@@ -6,7 +6,7 @@ trigger: /couch-proxy
 
 # couch-proxy
 
-아래의 `C` 는 `node "$HOME/.claude/skills/couch-proxy/cli.mjs"` 다. Windows 에서는 `node "%USERPROFILE%\.claude\skills\couch-proxy\cli.mjs"` 다.
+아래 `C` 는 문서용 약칭이다. zsh에서는 `node "$HOME/.claude/skills/couch-proxy/cli.mjs" status` 처럼 경로와 인자를 나눠 실행한다. Windows 명령 프롬프트에서는 `node "%USERPROFILE%\.claude\skills\couch-proxy\cli.mjs" status` 를 쓴다.
 
 ## 구조
 
@@ -40,7 +40,7 @@ Claude Code → `HTTPS_PROXY`(mitmdump, 8789) → advisor 프록시(8788) → ap
 | `C enable` | 서비스를 다시 띄우고 settings.json 을 연결한다 |
 | `C uninstall` | settings.json 을 되돌리고 서비스를 지운다. 로그와 CA 는 남긴다 |
 
-`stats` 의 `unk`·`adv_unk` 는 비용을 모른다는 뜻이다. 0원으로 읽지 않는다.
+`stats` 는 설치 기록이 없어도 기존 로그를 읽는다. 통계를 보려고 `setup` 을 실행하지 않는다. `unk`·`adv_unk` 는 비용을 모른다는 뜻이다. 0원으로 읽지 않는다.
 
 끌 때는 `disable` → 열린 세션 재시작 → `stop` 순서를 지킨다. 프록시를 쓰는 세션이 남아 있는데 `stop` 하면 그 세션은 API 에 연결하지 못한다.
 

@@ -195,6 +195,7 @@
     "principle": "role-separation",
     "purpose": "출처 상세와 링크 목록을 문서 끝에 둠.",
     "appliesTo": [
+      "report",
       "markdown",
       "html"
     ],
@@ -203,18 +204,32 @@
     "severity": "error",
     "fixable": false,
     "exclusions": [],
-    "scope": "출처, 참고, 근거로 시작하는 H2 뒤에 다른 H2가 있는지 판정함.",
+    "scope": "출처, 참고, 근거로 시작하는 H2 뒤에 다른 H2가 있는지 판정함. report.json 에서는 이렇게 시작하는 절 제목을 거부함. 렌더러가 그 절을 출처 절로 읽기 때문임.",
     "examples": {
       "fail": [
         {
           "kind": "markdown",
           "value": "## 1. 출처\n\n- 실행 기록\n\n## 2. 처리 성능\n"
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {
+              "/sections/0/title": "참고 사항"
+            }
+          }
         }
       ],
       "pass": [
         {
           "kind": "markdown",
           "value": "## 1. 처리 성능\n\n## 2. 출처\n"
+        },
+        {
+          "kind": "report",
+          "value": {
+            "set": {}
+          }
         }
       ]
     }

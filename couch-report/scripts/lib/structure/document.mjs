@@ -1,4 +1,5 @@
 import { ACTION_FIELDS, stripNumbering } from '../document.mjs';
+import { SOURCES_HEADING } from '../document/model.mjs';
 import { matchPatterns } from '../prose.mjs';
 import { splitSentences } from '../text.mjs';
 
@@ -148,23 +149,19 @@ export function docActionFields(doc, waivedActions = []) {
   return found;
 }
 
-function proseColumns(header, tables = []) {
-  const labels = header.map((cell) => cell.text).join('\u0000');
-  const spec = tables.find((t) => t.columns.map((c) => c.label).join('\u0000') === labels);
-  return new Set(spec ? spec.columns.flatMap((c, k) => (c.kind === 'text' ? [k] : [])) : []);
-}
-
 export function docTableCells(doc, rule, tables) {
   const found = [];
   const number = new RegExp(rule.patterns.number);
   const sentence = new RegExp(rule.patterns.sentence);
-  for (const table of doc.blocks.filter((b) => b.type === 'table')) {
+  for (const [index, table] of doc.blocks.filter((b) => b.type === 'table').entries()) {
     const [header, ...rows] = table.rows;
-    const prose = proseColumns(header, tables);
-    for (const row of rows) {
+    const spec = tables?.[index];
+    for (const [rowIndex, row] of rows.entries()) {
       if (row.length !== header.length) found.push({ ...at(row[0] ?? table), message: `row has ${row.length} cells for ${header.length} columns`, field: 'cells' });
       for (const [k, cell] of row.entries()) {
-        if (prose.has(k)) continue;
+        const column = spec?.columns[k];
+        const original = spec?.rows[rowIndex]?.cells[k];
+        if (column?.kind === 'text' || (column?.kind === 'label' && /^\{e:[A-Za-z0-9_.-]+\}$/.test(original))) continue;
         const ok = !cell.text || number.test(cell.text) || (cell.text.length <= rule.patterns.maxLabelLength && !sentence.test(cell.text));
         if (!ok) found.push({ ...at(cell), message: 'table cell must be a number or short label, not prose', field: 'cells' });
       }
@@ -173,7 +170,11 @@ export function docTableCells(doc, rule, tables) {
   return found;
 }
 
-export function sourcesLast({ doc }) {
+export function sourcesLast({ report, doc }) {
+  if (!doc)
+    return report.sections.flatMap((s, i) =>
+      SOURCES_HEADING.test(s.title) ? [{ pointer: `/sections/${i}/title`, message: `section title "${s.title}" renders as the sources section; rename it`, field: 'title' }] : [],
+    );
   const { sections } = outline(doc);
   const index = sections.findIndex((s) => s.heading.zone === 'sources');
   if (index < 0 || index === sections.length - 1) return [];
@@ -203,8 +204,8 @@ export function docProse(doc, rule, repeat) {
   for (const s of doc.sentences) {
     const match = matchPatterns(rule.patterns, s);
     if (match) found.push({ ...s.pos(match.index), astPath: s.astPath, message: `"${match[0].trim()}" in ${s.role}`, field: s.field });
-    if (!repeat || s.role === 'condition' || s.role === 'item') continue;
-    const key = `${s.role}\u0000${s.text.trim()}`;
+    if (!repeat || ['condition', 'item', 'status'].includes(s.role)) continue;
+    const key = JSON.stringify([s.role, s.text.trim(), s.protectedText]);
     if (seen.has(key)) found.push({ ...at(s), message: `repeats line ${seen.get(key)} in the same role`, field: s.field });
     else seen.set(key, s.line);
   }

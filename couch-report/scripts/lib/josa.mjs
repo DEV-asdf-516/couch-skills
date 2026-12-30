@@ -52,6 +52,7 @@ function numberSound(digits) {
 
 function wordSound(word) {
   const last = word.at(-1);
+  if (/^[a-z]{2,}ing$/i.test(word)) return 'other';
   if (/[A-Z]/.test(last)) return LETTER_SOUND[last] ?? 'none';
   const lower = word.toLowerCase();
   if (lower.endsWith('ng')) return 'other';

@@ -3,7 +3,8 @@
   style.textContent = `pre { position: relative; } pre code { padding-right: 44px; min-height: 1.6em; }
 .copy { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink); cursor: pointer; }
 .copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-@media (hover: hover) { .copy { opacity: 0; } pre:hover .copy, .copy:focus-visible, .copy[data-shown] { opacity: 1; } }`;
+@media (hover: hover) { .copy { opacity: 0; } pre:hover .copy, .copy:focus-visible, .copy[data-shown] { opacity: 1; } }
+@media print { .copy { display: none; } pre code { padding-right: 12px; } }`;
   document.head.append(style);
 
   const ICONS = {

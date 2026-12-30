@@ -26,9 +26,9 @@ function htmlInline(m, nodes, lines, context, astPath) {
       htmlInline(m, node.childNodes, linkLines, context, path);
       const unit = makeUnit(m, linkLines.flat(), path);
       if (href !== undefined) m.links.push({ href, text: unit ? unit.text.trim() : '', ...at, astPath: path });
-      lines.at(-1).push({ raw: PLACEHOLDER, start: loc.startOffset, fixed: true });
+      lines.at(-1).push({ raw: PLACEHOLDER, start: loc.startOffset, fixed: true, identity: m.source.slice(loc.startOffset, loc.endOffset) });
     } else if (OPAQUE_INLINE.has(node.tagName) || node.tagName === 'svg') {
-      lines.at(-1).push({ raw: PLACEHOLDER, start: loc.startOffset, fixed: true });
+      lines.at(-1).push({ raw: PLACEHOLDER, start: loc.startOffset, fixed: true, identity: m.source.slice(loc.startOffset, loc.endOffset) });
     } else {
       if (node.tagName === 'strong' || node.tagName === 'b') {
         const inner = [[]];

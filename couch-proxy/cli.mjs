@@ -4,7 +4,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { BACKUP, DIR, HEALTH, LOG, MITM_URL, SETTINGS, STATE, USAGE, env } from './lib/config.mjs';
+import { BACKUP, DIR, HEALTH, HERE, LOG, MITM_URL, SETTINGS, STATE, USAGE, env } from './lib/config.mjs';
+import { findPython } from './lib/dependencies.mjs';
 import { CliError, fail } from './lib/runtime.mjs';
 import { readState } from './lib/state.mjs';
 import { checkSettings, readSettings, routeOff, routeOn } from './lib/settings.mjs';
@@ -24,7 +25,11 @@ async function main([command = 'status', ...args]) {
     }
     case 'health': return console.log(await retry(() => httpGet(HEALTH), 1, `the proxy did not answer on ${HEALTH}`));
     case 'stats': {
-      const result = spawnSync(readState().python, ['-I', join(DIR, 'advisor_proxy.py'), 'stats', ...args], { stdio: 'inherit', env: { ...env, ADVISOR_PROXY_LOG: LOG } });
+      // Logs can predate setup or outlive uninstall. Read them with the
+      // bundled analyzer, without executing files from the log directory.
+      const python = existsSync(STATE) ? readState().python : findPython();
+      const result = spawnSync(python, ['-I', '-B', join(HERE, 'proxy', 'couch_stats.py'), LOG, ...args], { stdio: 'inherit', env });
+      if (result.error) fail(result.error.message);
       process.exitCode = result.status ?? 1;
       return undefined;
     }

@@ -13,6 +13,8 @@ const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit']);
 const PUBLISH_TOOLS = new Set(['mcp__claude-artifacts__publish_files', 'mcp__claude-artifacts__publish_version']);
 
 const real = (path) => (existsSync(path) ? realpathSync(path) : resolve(path));
+const quote = (path) => "'" + path.replaceAll("'", "'\\''") + "'";
+const exportCommand = (dir) => 'node ' + quote(CLI) + ' export ' + quote(join(dir, 'report.json'));
 
 function targets(input) {
   const tool = input.tool_input ?? {};
@@ -27,7 +29,13 @@ function targets(input) {
 
 async function validExports(dirs) {
   const results = new Map();
-  for (const dir of dirs) results.set(dir, await verifyExport(dir));
+  for (const dir of dirs) {
+    try {
+      results.set(dir, await verifyExport(dir));
+    } catch (error) {
+      results.set(dir, { valid: false, reasons: [error.message], outputs: [] });
+    }
+  }
   return results;
 }
 
@@ -47,7 +55,7 @@ export async function decidePreToolUse(input) {
   for (const { path, dir } of inside) {
     const result = verified.get(dir);
     if (!result.valid) problems.push(...result.reasons.map((r) => `${path}: ${r}`));
-    else if (!result.outputs.includes(path)) problems.push(`${path}: not an exported file in out/`);
+    else if (!result.outputs.some(file => real(file) === path)) problems.push(`${path}: not an exported file in out/`);
   }
   const exportedHashes = new Set(
     [...verified.values()].filter((r) => r.valid).flatMap((r) => r.outputs.map((file) => sha256(readFileSync(file)))),
@@ -56,10 +64,11 @@ export async function decidePreToolUse(input) {
     if (!exportedHashes.has(sha256(content))) problems.push('inline content carries the couch-report generator meta but is not a valid exported file');
   }
   if (!problems.length) return { decision: 'allow', reason: '' };
-  const commands = [...new Set(inside.map((p) => p.dir))].map((dir) => `node ${CLI} export ${join(dir, 'report.json')}`);
+  const commands = [...new Set(inside.map((p) => p.dir))].map(exportCommand);
+  const tool = input.tool_name === 'SendUserFile' ? 'SendUserFile' : 'publish_files';
   return {
     decision: 'deny',
-    reason: [...problems.slice(0, MAX_LINES), `fix the report, then run ${commands.join(' ; ') || 'export'} and deliver the file in out/ with publish_files`].join('\n'),
+    reason: [...problems.slice(0, MAX_LINES), `fix the report, then run ${commands.join(' && ') || 'export'} and deliver the output path with ${tool}`].join('\n'),
   };
 }
 
@@ -101,8 +110,10 @@ export async function onStop(input) {
   const mine = Object.entries(registry.workspaces).filter(([, entry]) => entry.sessions.includes(input.session_id));
   const pending = [];
   for (const [dir] of mine) {
+    const inputFile = join(dir, 'report.json');
+    if (!existsSync(inputFile)) continue;
     const result = await verifyExport(dir);
-    if (!result.valid) pending.push({ dir, reason: result.reasons[0], report: sha256(readFileSync(join(dir, 'report.json'))) });
+    if (!result.valid) pending.push({ dir, reason: result.reasons[0], report: sha256(readFileSync(inputFile)) });
   }
   if (!pending.length) return null;
   const fingerprint = sha256(JSON.stringify(pending));
@@ -110,7 +121,7 @@ export async function onStop(input) {
   updateRegistry((r) => {
     r.stops[fingerprint] = (r.stops[fingerprint] ?? 0) + 1;
   });
-  const lines = pending.slice(0, MAX_LINES).map((p) => `${p.dir}: ${p.reason}; run node ${CLI} export ${join(p.dir, 'report.json')}`);
+  const lines = pending.slice(0, MAX_LINES).map((p) => `${p.dir}: ${p.reason}. Run ${exportCommand(p.dir)}`);
   return { decision: 'block', reason: ['couch-report has unexported or invalid reports:', ...lines].join('\n') };
 }
 

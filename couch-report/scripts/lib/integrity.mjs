@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { SHARED_COMMENTS, commentFiles } from './comments.mjs';
 import { imagesOf, loadMedia } from './media.mjs';
+import { printPdf } from './render-pdf.mjs';
 import { renderHtml } from './render-html.mjs';
 import { renderMarkdown } from './render-md.mjs';
 import { openReport } from './report.mjs';
@@ -99,8 +100,11 @@ export async function verifyExport(workspaceDir) {
   const formats = report.document.output.formats;
   if (record.profile !== profile.id || record.package.version !== version) reasons.push('profile or package version changed since export');
   if (outputs.map((o) => o.format).join() !== formats.join()) reasons.push('output formats changed since export');
+  // Stale workspaces must fail before loading media or starting Chromium.
+  if (reasons.length) return { valid: false, reasons, outputs: [] };
   const media = await loadMedia(report, paths.report);
   if (media.problems.length) reasons.push(`media can no longer be loaded: ${media.problems[0].message}`);
+  let printHtml;
   for (const output of outputs) {
     if (output.path !== relative(paths.dir, output.file)) {
       reasons.push(`recorded output path ${output.path} is not ${relative(paths.dir, output.file)}`);
@@ -110,12 +114,27 @@ export async function verifyExport(workspaceDir) {
       reasons.push(`${output.path} is missing`);
       continue;
     }
-    if (hashFile(output.file) !== output.sha256) reasons.push(`${output.path} was edited after export`);
+    if (hashFile(output.file) !== output.sha256) {
+      reasons.push(`${output.path} was edited after export`);
+      continue;
+    }
     if (media.problems.length) continue;
-    const fresh = RENDER[output.format](report, profile, { ...media, outDir: dirname(output.file) });
+    const options = { ...media, outDir: dirname(output.file) };
+    let fresh;
+    if (output.format === 'pdf') {
+      printHtml = renderHtml(report, profile, options);
+      try {
+        fresh = await printPdf(printHtml);
+      } catch (error) {
+        reasons.push('PDF print incomplete: ' + error.message.split('\n')[0]);
+        continue;
+      }
+    } else {
+      fresh = RENDER[output.format](report, profile, options);
+    }
     if (sha256(fresh) !== output.sha256) reasons.push(`${output.path} differs from a fresh render`);
   }
   if (record.executed.join() !== [...profile.required].sort().join()) reasons.push('executed rules differ from the required rules');
-  if (formats.includes('html') && record.states.renderCheck !== 'PASS') reasons.push('render check did not pass');
-  return { valid: reasons.length === 0, reasons, outputs: outputs.map((o) => o.file) };
+  if ((formats.includes('html') || formats.includes('pdf')) && record.states.renderCheck !== 'PASS') reasons.push('render check did not pass');
+  return { valid: reasons.length === 0, reasons, outputs: outputs.map((o) => o.file), printHtml };
 }

@@ -7,7 +7,7 @@
 1. 첫 게시: `publish_files` → `declare_capabilities` 로 `{"db": {}, "user": {"scopes": ["profile"]}}` 을 선언한다(`base_version` 은 게시 결과의 version). 이미 다른 선언이 있으면 `read_declaration` 으로 읽어 합친다.
 2. `<dir>/.couch-report/artifact.json` 에 `{"slug": …, "url": …}` 을 쓴다.
 3. 다시 게시할 때 선언은 유지된다. 댓글이 없던 기존 artifact 에 처음 넣을 때는 선언을 먼저 하고 게시한다.
-4. `db_list comments` 가 오류 없이 답하면 선언된 것이다.
+4. `db_list comments` 가 오류 없이 답하면 선언된 것이다. `not_declared` 면 선언을 먼저 복구한다. 공개 페이지는 `get_artifact` 로 현재 버전과 제목, 공유 범위를 확인한다. `artifact_title` 을 요구하면 실제 제목을 넣고, 본인 전용 페이지에는 `shared_live` 를 보내지 않는다. 권한을 넓혀야 하거나 게시가 거부되면 막힌 단계를 알리고 멈춘다. 충돌 시 최신 버전을 먼저 확인한다.
 
 공유받은 사람은 Contributor 이상이어야 코멘트를 쓸 수 있고, 그보다 낮으면 읽기만 된다. 공유 설정은 사용자가 페이지에서 바꾼다.
 

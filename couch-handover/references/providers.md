@@ -6,7 +6,7 @@ This file lists the recorded formats that were observed, and how every known typ
 
 | Format | State |
 | --- | --- |
-| Claude Code JSONL, `version` 2.1.227 to 2.1.346 | verified with local transcripts |
+| Claude Code JSONL, `version` 2.1.227 to 2.1.358 | verified with local transcripts |
 | Codex rollouts `.jsonl` and `.jsonl.zst`, `cli_version` 0.139.0 to 0.174.0-alpha.17, of the CLI and App Server clients | verified with local rollouts |
 | Claude Code or Codex in another version | unverified; exported with a warning when every type is known |
 | Codex rollouts that hold messages only as legacy events | not supported; `UNSUPPORTED_FORMAT` |
@@ -19,11 +19,11 @@ The committed fixtures are synthetic. They follow the observed shapes and hold n
 
 ## Claude Code
 
-Observed format: JSONL transcripts with `version` 2.1.227 to 2.1.346. A source is `verified` only when it records at least one version and every recorded version is inside this range. Otherwise it is `unverified` and the export warns with `UNVERIFIED_VERSION`.
+Observed format: JSONL transcripts with `version` 2.1.227 to 2.1.358. A source is `verified` only when it records at least one version and every recorded version is inside this range. Otherwise it is `unverified` and the export warns with `UNVERIFIED_VERSION`.
 
 ### Active path
 
-1. The path starts at the last row that has a `uuid`, or at the row named by `--branch`, and follows `parentUuid`. A `parentUuid` that is not in the file, or a cycle, fails with `BROKEN_PARENT_LINK`.
+1. The path starts at the last distinct row with a `uuid`, or at the row named by `--branch`, and follows `parentUuid`. If the last row is a parent written after its children, the path starts at its sole descendant leaf. Several descendant leaves require an explicit `--branch`. A missing `parentUuid` target or a cycle fails with `BROKEN_PARENT_LINK`.
 2. A `compact_boundary` row has no `parentUuid`. Its `logicalParentUuid` is followed only when it names a row earlier in the file. A transcript that begins with a compaction was observed to name a later, preserved row there. The path ends at that boundary, because the rows before the compaction are not in the source.
 3. Assistant rows that share a `message.id` with a row on the path are added, then the tool results of the tool calls on the path. Added rows do not extend the path any further.
 4. Rows keep file order. Every other row with a `uuid` is excluded as `inactive_branch`.
@@ -58,7 +58,7 @@ A `compact_boundary` row gives one `compaction` event with the recorded trigger.
 
 ### Sessions
 
-A main transcript must record exactly one `sessionId`. In a subagent transcript the session id is the `agentId`, and `native_session_id` is the recorded `sessionId`. The project directory name contains the working directory, so it is never read or exported.
+A main transcript records one `sessionId`, except when a fork copies an earlier session into its prefix. Each change of ID requires a recorded `derived-from` fork and a parent UUID in the preceding session. The new ID must be unique in the chain. Discovery uses the final session and its directory. The copied history stays on the conversation path. In a subagent transcript the session id is the `agentId`, and `native_session_id` is the recorded `sessionId`. The project directory name contains the working directory, so it is never read or exported.
 
 ### Linked sessions
 
@@ -112,6 +112,7 @@ With its ancestor in the document, a transcript that begins with a compaction ha
 | system | `stop_hook_summary` | excluded: `telemetry` |
 | system | `api_error` | excluded: `telemetry` |
 | system | `informational` | excluded: `telemetry` |
+| system | `away_summary` | excluded: `telemetry` |
 | system | `model_refusal_no_fallback` | excluded: `telemetry` |
 | system | `model_refusal_fallback` | excluded: `telemetry` |
 | system | `turn_duration` | excluded: `telemetry` |
@@ -127,6 +128,7 @@ With its ancestor in the document, a transcript that begins with a compaction ha
 | attachment | `deferred_tools_delta` | excluded: `attachment` |
 | attachment | `mcp_instructions_delta` | excluded: `attachment` |
 | attachment | `date` | excluded: `attachment` |
+| attachment | `language` | excluded: `attachment` |
 | attachment | `remote_session_change` | excluded: `attachment` |
 | attachment | `model` | excluded: `attachment` |
 | attachment | `session_context` | excluded: `attachment` |
@@ -145,6 +147,7 @@ With its ancestor in the document, a transcript that begins with a compaction ha
 | attachment | `structured_output` | excluded: `attachment` |
 | attachment | `batching_reminder_sent` | excluded: `attachment` |
 | attachment | `file` | excluded: `attachment` |
+| attachment | `pdf_reference` | excluded: `attachment` |
 | attachment | `compact_file_reference` | excluded: `attachment` |
 | attachment | `thinking_drop` | excluded: `attachment` |
 | attachment | `invoked_skills` | excluded: `attachment` |

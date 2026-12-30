@@ -94,3 +94,16 @@ test('--rules lists the active rules and bad usage exits 2', () => {
   assert.equal(spawnSync(process.execPath, [script]).status, 2);
   assert.equal(spawnSync(process.execPath, [script, '/nonexistent/file.md']).status, 2);
 });
+
+test('different masked references of equal length are not the same sentence', () => {
+  const lines = [
+    '담당자에게 https://example.org/a 전달을 요청합니다.',
+    '담당자에게 https://example.org/b 전달을 요청합니다.',
+    '담당자에게 "신청" 전달을 요청합니다.',
+    '담당자에게 "삭제" 전달을 요청합니다.',
+  ];
+  const check = run(lines.join('\n'));
+  assert.equal(check.status, 0, check.stdout);
+  const repeated = run([...lines, lines[0]].join('\n'));
+  assert.match(repeated.stdout, /PROSE-008 -:5 1번째 줄/);
+});

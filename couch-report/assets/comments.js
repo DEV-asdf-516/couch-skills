@@ -1,6 +1,18 @@
 (async () => {
   const main = document.querySelector('main');
-  const db = await window.claude?.use?.('db');
+  if (!window.claude?.use) return;
+  let db;
+  try {
+    db = await window.claude.use('db');
+  } catch (error) {
+    const note = document.createElement('p');
+    note.setAttribute('role', 'status');
+    note.textContent = error?.code === 'not_declared'
+      ? '댓글 DB가 선언되지 않았습니다. 게시자에게 DB 연결을 요청하세요.'
+      : '댓글 저장소에 연결하지 못했습니다. 새로고침 후 다시 시도하세요.';
+    main.before(note);
+    return;
+  }
   if (!db) return;
 
   const { el, icon, chip, normalize, toast, CAN_HOVER } = CouchComments;
@@ -156,7 +168,7 @@
     try { state.names = await user.profiles(ids); paint(); } catch {}
   };
   db.collection('comments').onSnapshot((snap) => {
-    if (!snap.metadata.fromCache) { clearTimeout(timer); state.loaded = true; state.note = ''; }
+    if (!snap.metadata?.fromCache) { clearTimeout(timer); state.loaded = true; state.note = ''; }
     state.comments = snap.docs.map((d) => normalize({ id: d.id, ...d.data() }));
     paint();
     refreshNames();

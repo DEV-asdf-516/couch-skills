@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildReport } from '../scripts/lib/pipeline.mjs';
+import { buildReport, checkReport, exportReport } from '../scripts/lib/pipeline.mjs';
 import { freeze } from '../scripts/lib/workspace.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -77,4 +77,18 @@ test('a mermaid syntax error and a missing image file stop the build with the fi
 test('an image reference to a missing image id is a dangling reference', async () => {
   const result = await buildReport(workspace((r) => (r.sections[0].subsections[0].imageRefs = ['img-x'])));
   assert.ok(result.diagnostics.some((d) => d.ruleId === 'STRUCT-013' && /img-x/.test(d.message)), JSON.stringify(result.diagnostics));
+});
+
+test('a report with a Mermaid drawing and a local image survives PDF delivery checks', async () => {
+  const path = workspace(report => {
+    report.document.output = { formats: ['html', 'pdf'], target: 'artifact', theme: 'light' };
+  });
+  const exported = await exportReport(path);
+  assert.equal(exported.status, 'ok', JSON.stringify(exported.diagnostics));
+  const checked = await checkReport(path);
+  assert.equal(checked.status, 'ok', JSON.stringify(checked.diagnostics));
+  writeFileSync(join(path, '..', 'shot.png'), 'changed');
+  const stale = await checkReport(path);
+  assert.equal(stale.states.outputIntegrity, 'FAIL');
+  assert.ok(stale.diagnostics.some(d => d.message.includes('image:img-1 changed')));
 });

@@ -50,7 +50,9 @@ export function updateRegistry(mutator) {
 }
 
 export function workspaceOf(registry, path) {
-  return Object.keys(registry.workspaces).find((dir) => path === dir || path.startsWith(`${dir}${sep}`));
+  return Object.keys(registry.workspaces)
+    .filter((dir) => path === dir || path.startsWith(`${dir}${sep}`))
+    .sort((a, b) => b.length - a.length)[0];
 }
 
 export function initWorkspace(dir, { name, from } = {}) {

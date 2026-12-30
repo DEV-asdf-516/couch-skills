@@ -62,7 +62,10 @@ pub(super) fn resolve_current(options: &Options, scope: &Scope) -> Result<Resolv
     let resolved = read(session, options.allow_partial)?;
     let current = env::current_dir().map_err(|_| mismatch("the working directory is not known"))?;
     let current = normalized(&current);
-    if !resolved.recorded_cwds().any(|cwd| current.starts_with(cwd)) {
+    if !resolved
+        .recorded_cwds(id)
+        .any(|cwd| current.starts_with(cwd))
+    {
         return Err(mismatch(
             "the session did not record this working directory",
         ));
@@ -71,13 +74,23 @@ pub(super) fn resolve_current(options: &Options, scope: &Scope) -> Result<Resolv
 }
 
 impl Resolved {
-    fn recorded_cwds(&self) -> impl Iterator<Item = PathBuf> {
+    fn recorded_cwds(&self, session: &str) -> impl Iterator<Item = PathBuf> {
         let recorded_cwd = match self.provider {
             Provider::Codex => codex::recorded_cwd,
             _ => claude::recorded_cwd,
         };
         let rows = self.snapshots.iter().flat_map(|snapshot| &snapshot.rows);
-        let cwds: HashSet<&str> = rows.filter_map(|row| recorded_cwd(&row.value)).collect();
+        // A directory in a copied fork prefix belongs to the parent. It
+        // cannot validate a pointer or hook for the child on its own.
+        let cwds: HashSet<&str> = rows
+            .filter(|row| {
+                self.provider != Provider::Claude
+                    || ["sessionId", "agentId"]
+                        .iter()
+                        .any(|key| row.value.get(*key).and_then(Value::as_str) == Some(session))
+            })
+            .filter_map(|row| recorded_cwd(&row.value))
+            .collect();
         cwds.into_iter().map(|cwd| normalized(Path::new(cwd)))
     }
 }
@@ -146,7 +159,10 @@ impl Hook {
             return read(session, allow_partial);
         }
         let resolved = read(session, allow_partial)?;
-        if !resolved.recorded_cwds().any(|recorded| recorded == cwd) {
+        if !resolved
+            .recorded_cwds(&self.session_id)
+            .any(|recorded| recorded == cwd)
+        {
             return Err(foreign_cwd());
         }
         Ok(resolved)

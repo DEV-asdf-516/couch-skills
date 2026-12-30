@@ -63,7 +63,7 @@ npx couch-skills@latest proxy setup
 | `logs` | 오류 로그 |
 | `restart` | 서비스 재시작 |
 
-`stats`의 `unk`와 `adv_unk`는 비용을 모른다는 뜻이지 0원이 아닙니다.
+`stats`는 Python 3.8 이상으로 기존 로그와 회전된 로그를 읽습니다. 설치 기록이 없어도 통계를 볼 수 있으며 서비스나 설정을 바꾸지 않습니다. `unk`와 `adv_unk`는 비용을 모른다는 뜻입니다.
 
 ## 끄기와 제거
 

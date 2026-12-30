@@ -24,7 +24,7 @@ const PHONE = { viewport: { width: 320, height: 640 }, isMobile: true, hasTouch:
 const DESKTOP = { viewport: { width: 1280, height: 900 } };
 const AT = '2026-12-01T00:00:00.000Z';
 
-function stub({ seed, user }) {
+function stub({ seed, user, dbError }) {
   const docs = new Map(Object.entries(seed));
   const watchers = [];
   const copy = (v) => JSON.parse(JSON.stringify(v));
@@ -59,20 +59,23 @@ function stub({ seed, user }) {
     can: async () => user.writable,
     profiles: async (ids) => Object.fromEntries(ids.map((id) => [id, { name: id === 'u-kim' ? 'Kim' : '' }])),
   };
-  window.claude = { use: async (name) => ({ db, user: viewer })[name] ?? null };
+  window.claude = { use: async (name) => {
+    if (dbError && name === 'db') throw Object.assign(new Error('db unavailable'), { code: dbError });
+    return ({ db, user: viewer })[name] ?? null;
+  } };
 }
 
 let browser;
 before(async () => { browser = await chromium.launch(); });
 after(() => browser?.close());
 
-async function open(file, { seed = {}, user = { id: 'u-me', owner: true, writable: true }, device = DESKTOP, hash = '', claude = true } = {}) {
+async function open(file, { seed = {}, user = { id: 'u-me', owner: true, writable: true }, device = DESKTOP, hash = '', claude = true, dbError } = {}) {
   const context = await browser.newContext(device);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route('**/*', (route) => (route.request().url().startsWith('file:') ? route.continue() : route.abort()));
-  if (claude) await page.addInitScript(stub, { seed, user });
+  if (claude) await page.addInitScript(stub, { seed, user, dbError });
   await page.goto(pathToFileURL(file).href + hash);
   const stored = async () => Object.entries(await page.evaluate(() => window.stored())).filter(([k]) => k.startsWith('comments/')).map(([, v]) => v);
   return { page, errors, stored, close: () => context.close() };
@@ -450,6 +453,16 @@ test('couch-review: read lines follow their content after a republish and edited
   await next.page.locator('.diff.can-read').waitFor();
   assert.deepEqual(await readRows(next.page), ['n3', 'n4', 'n7']);
   await next.close();
+});
+
+test('a rejected DB declaration leaves both pages readable and explains missing comments', async () => {
+  for (const file of [reviewPage().file, reportFile('missing-db')]) {
+    const opened = await open(file, { dbError: 'not_declared' });
+    await opened.page.getByText(/댓글 DB가 선언되지 않았습니다/).waitFor({ timeout: 3000 });
+    assert.ok((await opened.page.locator('main').innerText()).trim());
+    assert.deepEqual(opened.errors, []);
+    await opened.close();
+  }
 });
 
 test('couch-review: a refused read mark is taken back and said so, and no storage shows no check', async () => {
