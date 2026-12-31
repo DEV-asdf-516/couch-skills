@@ -1,4 +1,6 @@
+const rangeCache = new WeakMap();
 function foldRanges(lines) {
+  if (rangeCache.has(lines)) return rangeCache.get(lines);
   const ranges = new Map();
   const stack = [];
   let prev = -1;
@@ -16,56 +18,48 @@ function foldRanges(lines) {
     prev = i;
   });
   close(-1);
+  rangeCache.set(lines, ranges);
   return ranges;
 }
-function applyFolds() {
-  const diff = $('#diff');
-  const f = currentFile();
-  if (!diff || !f) return;
-  // 좌우 보기는 지운 줄과 새 줄을 번갈아 놓아 DOM 순서가 줄 순서와 다르므로, 숨길 줄은 줄 순서로 정한다.
-  const byHunk = new Map();
-  for (const node of diff.children) {
-    const cls = node.classList;
-    if (!cls.contains('ln') && !cls.contains('fold')) continue;
-    const h = node.dataset.h;
-    if (!byHunk.has(h)) byHunk.set(h, []);
-    byHunk.get(h).push([Number(cls.contains('ln') ? node.dataset.i : node.dataset.from), node]);
+// 링크로 연 줄은 접힌 상위 블록만 열고, 변경 주변 보기에서도 사라지지 않게 한다.
+function revealLine(key, expand = false) {
+  const row = mountLine(key);
+  if (row) return row;
+  const { f, keep } = fileView;
+  const at = linePosition(f, key);
+  if (!at) return null;
+  for (const [start, end] of state.ranges[at.hi]) {
+    if (start < at.i && at.i <= end) state.collapsed.delete(`${f.id}:${at.hi}:${start}`);
   }
-  for (const [h, nodes] of byHunk) {
-    let until = -1;
-    for (const [i, node] of nodes.sort((a, b) => a[0] - b[0])) {
-      node.hidden = i <= until;
-      if (!node.classList.contains('ln')) continue;
-      const shut = !node.hidden && node.dataset.end !== undefined && state.collapsed.has(`${f.id}:${h}:${i}`);
-      node.classList.toggle('folded', shut);
-      if (shut) until = Math.max(until, Number(node.dataset.end));
-    }
+  if (expand && !state.full) {
+    const fold = fileView.rows.find((r) => r.hi === at.hi && r.from <= at.i && at.i < r.to);
+    if (fold) keepContext(fold);
   }
-  let hide = false;
-  for (const node of diff.children) {
-    const cls = node.classList;
-    if (cls.contains('hunk')) hide = false;
-    else if (cls.contains('ln') || cls.contains('fold')) hide = node.hidden;
-    else if (cls.contains('gap')) node.hidden = (cls.contains('l') ? node.nextElementSibling : node.previousElementSibling).hidden;
-    else node.hidden = hide;
-  }
-  paintReads(f);
+  keep.add(key);
+  buildBlocks();
+  return mountLine(key);
 }
 function toggleFold(f, hi, i) {
   const k = `${f.id}:${hi}:${i}`;
+  const key = keyOf(f.hunks[hi].lines[i]);
+  const top = mountLine(key).getBoundingClientRect().top;
   if (state.collapsed.has(k)) state.collapsed.delete(k); else state.collapsed.add(k);
-  applyFolds();
-  updateJump();
+  rebuildAt(key, top);
 }
-function revealRow(row) {
-  const f = currentFile();
-  if (!row?.hidden || !f) return;
-  const hi = Number(row.dataset.h);
-  const i = Number(row.dataset.i);
-  for (const [start, end] of state.ranges[hi] || []) {
-    if (start < i && i <= end) state.collapsed.delete(`${f.id}:${hi}:${start}`);
-  }
-  applyFolds();
+function keepContext({ hi, from, to }) {
+  const lines = fileView.f.hunks[hi].lines;
+  for (let i = from; i < to; i++) fileView.keep.add(keyOf(lines[i]));
+}
+function expandContext(fold, button) {
+  keepContext(fold);
+  rebuildAt(keyOf(fileView.f.hunks[fold.hi].lines[fold.from]), button.getBoundingClientRect().top);
+}
+function rebuildAt(key, top) {
+  buildBlocks();
+  const anchor = mountLine(key);
+  if (anchor) window.scrollBy(0, anchor.getBoundingClientRect().top - top);
+  fillViewport();
+  updateJump();
 }
 function visibleLines(lines, keep) {
   if (state.full || lines.every(([t]) => t === ' ')) return lines.map(() => true);

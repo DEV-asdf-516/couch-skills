@@ -2,42 +2,37 @@
 // 다시 올리면 줄 번호가 밀리므로 줄 내용(code)을 함께 두고, 같은 번호의 내용이 다르면 내용이 같은 가장 가까운 줄로 옮겨 본다.
 function resolveMark(f, m) {
   if (!m?.key) return null;
+  const at = linePosition(f, m.key);
+  if (at && f.hunks[at.hi].lines[at.i][3] === m.code) return { ...at, key: m.key };
   const want = Number(m.key.slice(1));
-  let exact = null;
   let near = null;
-  let sameKey = null;
-  f.hunks.forEach((h, hi) => h.lines.forEach(([t, o, n, s], i) => {
-    const side = t === '-' ? 'o' : 'n';
+  if (m.code?.trim()) f.hunks.forEach((h, hi) => h.lines.forEach(([t, o, n, s], i) => {
+    if (s !== m.code || (t === '-' ? 'o' : 'n') !== m.key[0]) return;
     const line = t === '-' ? o : n;
-    const at = { key: lineKey(side, line), hi, i, d: Math.abs(line - want) };
-    if (at.key === m.key) { sameKey = at; if (s === m.code) exact = at; }
-    else if (s === m.code && m.code?.trim() && side === m.key[0] && (!near || at.d < near.d)) near = at;
+    const d = Math.abs(line - want);
+    if (!near || d < near.d) near = { key: lineKey(m.key[0], line), hi, i, d };
   }));
-  return exact || near || sameKey;
-}
-function markRow(f, at, expand) {
-  if (!at) return null;
-  let row = document.getElementById(`${f.id}-${at.key}`);
-  if (!row && expand) {
-    [...document.querySelectorAll('#diff .fold')].find((b) => Number(b.dataset.h) === at.hi && at.i >= Number(b.dataset.from) && at.i < Number(b.dataset.to))?.click();
-    row = document.getElementById(`${f.id}-${at.key}`);
-  }
-  return row;
+  return near || (at ? { ...at, key: m.key } : null);
 }
 function paintMarks(f) {
   document.querySelectorAll('#diff .ln.pin, #diff .ln.readmark').forEach((r) => r.classList.remove('pin', 'readmark'));
   const m = state.marks[f.id];
-  markRow(f, resolveMark(f, m?.pin))?.classList.add('pin');
-  markRow(f, resolveMark(f, m?.auto))?.classList.add('readmark');
+  const pin = resolveMark(f, m?.pin);
+  const auto = resolveMark(f, m?.auto);
+  fileView.pin = pin?.key;
+  fileView.auto = auto?.key;
+  if (pin) document.getElementById(`${f.id}-${pin.key}`)?.classList.add('pin');
+  if (auto) document.getElementById(`${f.id}-${auto.key}`)?.classList.add('readmark');
   const btn = $('#pin-btn');
-  if (btn) btn.hidden = !resolveMark(f, m?.pin);
+  if (btn) btn.hidden = !pin;
 }
 function goToMark(f, only) {
   const m = state.marks[f.id];
-  const row = markRow(f, resolveMark(f, m?.pin), true) || (only ? null : markRow(f, resolveMark(f, m?.auto), true));
+  const at = resolveMark(f, m?.pin) || (!only && resolveMark(f, m?.auto));
+  if (!at) return false;
+  const row = revealLine(at.key, true);
   if (!row) return false;
-  revealRow(row);
-  requestAnimationFrame(() => { row.scrollIntoView({ block: 'start' }); updateJump(); });
+  scrollToRow(row, 'start');
   return true;
 }
 async function saveMark(f, kind, value) {
@@ -87,8 +82,7 @@ window.addEventListener('scroll', () => {
   markTimer = setTimeout(() => {
     const f = currentFile();
     if (!f) return;
-    const top = changeTop();
-    const row = [...document.querySelectorAll('#diff .ln:not([hidden])')].find((r) => r.getBoundingClientRect().top >= top - 2);
+    const row = firstVisibleRow();
     const prev = state.marks[f.id]?.auto;
     if (!row || (prev?.key === row.dataset.key && prev?.code === row.dataset.code)) return;
     saveMark(f, 'auto', { key: row.dataset.key, code: row.dataset.code, at: new Date().toISOString() });

@@ -12,23 +12,29 @@ function findMatches(f, q) {
   }));
   return out;
 }
-function applyMarks() {
+function prepareSearch(f) {
+  const search = state.search;
+  search.matches = findMatches(f, search.q);
+  search.idx = -1;
+  search.byKey = new Map();
+  search.matches.forEach((m, i) => {
+    if (!search.byKey.has(m.key)) search.byKey.set(m.key, []);
+    search.byKey.get(m.key).push([m, i]);
+  });
+  setCurrentMatch();
+}
+function applyMarks(recolor = false) {
   const f = currentFile();
   const diff = $('#diff');
   if (!f || !diff) return;
   const lang = LANG[ext(f.path)];
-  diff.querySelectorAll('.ln.hit').forEach((row) => {
+  diff.querySelectorAll(recolor ? '.ln' : '.ln.hit').forEach((row) => {
     row.classList.remove('hit');
     row.querySelectorAll('.c').forEach((c) => { c.innerHTML = highlight(row.dataset.code, lang) || ' '; });
   });
-  const byKey = new Map();
-  state.search.matches.forEach((m, i) => {
-    if (!byKey.has(m.key)) byKey.set(m.key, []);
-    byKey.get(m.key).push([m, i]);
-  });
-  for (const [key, list] of byKey) {
-    const row = document.getElementById(`${f.id}-${key}`);
-    if (!row) continue;
+  if (state.search.byKey?.size) for (const row of diff.querySelectorAll('.ln')) {
+    const list = state.search.byKey.get(row.dataset.key);
+    if (!list) continue;
     row.classList.add('hit');
     row.querySelectorAll('.c').forEach((c) => markText(c, list));
   }
@@ -50,7 +56,7 @@ function markText(code, list) {
       const a = Math.max(m.start - base, 0);
       const b = Math.min(m.end - base, node.data.length);
       if (a > cursor) frag.append(node.data.slice(cursor, a));
-      frag.append(el('mark', { 'data-m': i, text: node.data.slice(a, b) }));
+      frag.append(el('mark', { 'data-m': i, class: i === state.search.idx ? 'cur' : null, text: node.data.slice(a, b) }));
       cursor = b;
     }
     if (cursor < node.data.length) frag.append(node.data.slice(cursor));
@@ -71,10 +77,7 @@ function goMatch(dir) {
   let i = state.search.idx;
   if (i < 0) {
     const top = changeTop();
-    i = matches.findIndex((m) => {
-      const row = document.getElementById(`${f.id}-${m.key}`);
-      return row && row.getBoundingClientRect().top >= top - 4;
-    });
+    i = matches.findIndex((m) => fileView.byKey.has(m.key) && lineTop(m.key) >= top - 4);
     if (i < 0) i = 0;
     if (dir < 0) i = (i - 1 + matches.length) % matches.length;
   } else {
@@ -82,21 +85,15 @@ function goMatch(dir) {
   }
   state.search.idx = i;
   const m = matches[i];
-  if (!document.getElementById(`${f.id}-${m.key}`)) {
-    [...document.querySelectorAll(`#diff .fold[data-h="${m.hi}"]`)]
-      .find((fold) => Number(fold.dataset.from) <= m.li && m.li < Number(fold.dataset.to))
-      ?.click();
-  }
-  revealRow(document.getElementById(`${f.id}-${m.key}`));
+  const row = revealLine(m.key, true);
   setCurrentMatch();
-  document.getElementById(`${f.id}-${m.key}`)?.scrollIntoView({ block: 'center' });
+  if (row) scrollToRow(row);
 }
 function runSearch(q) {
   const f = currentFile();
   if (!f) return;
   state.search.q = q;
-  state.search.matches = findMatches(f, q);
-  state.search.idx = -1;
+  prepareSearch(f);
   applyMarks();
   if (state.search.matches.length) goMatch(1);
 }
@@ -112,6 +109,7 @@ function openSearch() {
   input.select();
 }
 function closeSearch() {
+  clearTimeout(searchTimer);
   state.search = { open: false, q: '', matches: [], idx: -1 };
   const row = $('#find-row');
   if (row) { row.hidden = true; $('#find-q').value = ''; }

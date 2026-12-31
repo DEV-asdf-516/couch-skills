@@ -70,6 +70,8 @@ mark.cur { background: var(--mark-cur); box-shadow: 0 0 0 1px var(--accent); }
 .btn[aria-disabled="true"] { opacity: .35; pointer-events: none; }
 .btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+/* 읽음 숫자가 생길 때 버튼이 다음 줄로 넘어가서 드래그한 줄이 가려지지 않게 한다. */
+#rv-btn { min-width: calc(4.6em + var(--counts)); justify-content: center; font-variant-numeric: tabular-nums; }
 .progress { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .progress > i { display: block; height: 100%; background: var(--accent); }
 
@@ -150,13 +152,14 @@ h2 .undo { margin-left: auto; text-transform: none; letter-spacing: 0; }
   --hunk: #252526; --cmt-bg: #252526;
   color: var(--ink);
 }
-.diff { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
+.diff { --num: 3.6ch; --half-num: calc(var(--num) / 2); overflow-anchor: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
 /* 가로 스크롤 시 줄 배경이 가장 긴 줄 끝까지 이어지도록 모든 줄을 같은 폭(가장 긴 줄, 최소 화면 폭)으로 맞춘다 */
 .diff.nowrap { overflow-x: auto; display: grid; grid-template-columns: minmax(max-content, 1fr); container-type: inline-size; }
+.diff.nowrap::before { content: ""; height: 0; min-width: var(--widest, 0px); }
 .hunk { background: var(--hunk); color: var(--muted); padding: 4px 10px; font-size: 12px; overflow-wrap: anywhere; border-top: 1px solid var(--line); }
 .hunk:first-child { border-top: 0; }
-.ln { display: grid; grid-template-columns: 3.6ch 3.6ch 1.6em minmax(0, 1fr); cursor: pointer; scroll-margin-top: var(--bar-h, 120px); }
-.nowrap .ln { grid-template-columns: 3.6ch 3.6ch 1.6em max-content; min-width: 100%; }
+.ln { display: grid; grid-template-columns: var(--num) var(--num) 1.6em minmax(0, 1fr); cursor: pointer; scroll-margin-top: var(--bar-h, 120px); }
+.nowrap .ln { grid-template-columns: var(--num) var(--num) 1.6em max-content; min-width: 100%; }
 .ln > .o, .ln > .n { color: var(--muted); text-align: right; padding-right: 4px; font-size: 11px; user-select: none; font-variant-numeric: tabular-nums; padding-top: 1px; }
 .ln > .c { padding: 0 10px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 .nowrap .ln > .c { white-space: pre; overflow-wrap: normal; }
@@ -164,10 +167,10 @@ h2 .undo { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .ln.del { background: var(--del-bg); } .ln.del > .o, .ln.del > .n { background: var(--del-num); }
 .ln.add > .c::before { content: "+"; color: var(--add-ink); margin-left: -6px; display: inline-block; width: 6px; }
 .ln.del > .c::before { content: "−"; color: var(--del-ink); margin-left: -6px; display: inline-block; width: 6px; }
-.diff.nodel .ln { grid-template-columns: 3.6ch 1.6em minmax(0, 1fr); }
-.diff.nodel.nowrap .ln { grid-template-columns: 3.6ch 1.6em max-content; }
+.diff.nodel .ln { grid-template-columns: var(--num) 1.6em minmax(0, 1fr); }
+.diff.nodel.nowrap .ln { grid-template-columns: var(--num) 1.6em max-content; }
 .diff.nodel .ln > .o { display: none; }
-.diff [hidden] { display: none !important; }
+.bar [hidden], main [hidden] { display: none !important; }
 .ln > .fd { color: var(--muted); text-align: center; user-select: none; font-size: 11px; }
 .ln > .fd.can { cursor: pointer; }
 .ln > .fd.can::before { content: "▾"; }
@@ -175,13 +178,13 @@ h2 .undo { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .ln.folded > .c::after { content: "⋯"; color: var(--muted); background: var(--hunk); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-left: 6px; }
 .ln.delmark { box-shadow: inset 0 2px var(--del-ink); }
 .ln.readmark { box-shadow: inset 0 2px var(--fn); }
-.ln > .bm { position: absolute; left: 0; top: 0; z-index: 1; display: none; align-items: center; justify-content: center; width: 3.6ch; height: 1.55em; padding: 0; border: 0; background: var(--surface); color: var(--muted); cursor: pointer; }
+.ln > .bm { position: absolute; left: 0; top: 0; z-index: 1; display: none; align-items: center; justify-content: center; width: var(--num); height: 1.55em; padding: 0; border: 0; background: var(--surface); color: var(--muted); cursor: pointer; }
 .ln.add > .bm { background: var(--add-num); } .ln.del > .bm { background: var(--del-num); }
 @media (hover: hover) { .ln:hover > .bm { display: flex; } .ln > .bm:hover { color: var(--accent); } }
 .ln.bm-show > .bm, .ln > .bm:focus-visible { display: flex; }
 .ln.pin > .bm { display: flex; color: var(--accent); --bm-fill: var(--accent); }
 /* 읽은 줄: ✓ 는 바뀐 줄에 올리거나(터치는 줄 번호를 누르면) 그때만 뜨고, 읽은 줄은 흐려지기만 한다. */
-.ln > .rd { position: absolute; left: 3.6ch; top: 0; z-index: 1; display: none; align-items: center; justify-content: center; width: 3.6ch; height: 1.55em; padding: 0; border: 0; background: var(--surface); color: var(--muted); cursor: pointer; touch-action: none; }
+.ln > .rd { position: absolute; left: var(--num); top: 0; z-index: 1; display: none; align-items: center; justify-content: center; width: var(--num); height: 1.55em; padding: 0; border: 0; background: var(--surface); color: var(--muted); cursor: pointer; touch-action: none; }
 .ln.add > .rd { background: var(--add-num); }
 .ln.del > .rd { background: var(--del-num); }
 .ln > .rd[aria-pressed="true"] { color: var(--add-ink); }
@@ -196,17 +199,17 @@ h2 .undo { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .ln.rd-pick > :is(.o, .n) { background: var(--accent-soft); color: var(--accent); }
 .ln.rd-pick > .c { box-shadow: inset 3px 0 var(--accent); }
 /* 줄 번호 칸이 하나뿐인 보기에서는 그 칸을 책갈피와 나눠 쓴다. */
-.can-read:is(.nodel, .split) .ln > .rd { left: 1.8ch; width: 1.8ch; }
-.can-read:is(.nodel, .split) .ln.bm-show:has(> .rd) > .bm { width: 1.8ch; }
+.can-read:is(.nodel, .split) .ln > .rd { left: var(--half-num); width: var(--half-num); }
+.can-read:is(.nodel, .split) .ln.bm-show:has(> .rd) > .bm { width: var(--half-num); }
 @media (hover: hover) {
   .can-read .ln:hover > .rd { display: flex; }
   .ln > .rd:hover { color: var(--add-ink); }
-  .can-read:is(.nodel, .split) .ln:hover:has(> .rd) > .bm { width: 1.8ch; }
+  .can-read:is(.nodel, .split) .ln:hover:has(> .rd) > .bm { width: var(--half-num); }
 }
 @media (hover: none) {
-  .ln > .rd { width: calc(3.6ch + 1.6em); }
-  .ln:has(> .fd.can) > .rd { width: 3.6ch; }
-  .can-read:is(.nodel, .split) .ln > .rd { width: calc(1.8ch + 1.6em); }
+  .ln > .rd { width: calc(var(--num) + 1.6em); }
+  .ln:has(> .fd.can) > .rd { width: var(--num); }
+  .can-read:is(.nodel, .split) .ln > .rd { width: calc(var(--half-num) + 1.6em); }
   .ln > .rd::after { content: ""; position: absolute; inset: -7px 0; }
 }
 .ln:hover > .c { box-shadow: inset 2px 0 var(--accent); }
@@ -214,8 +217,8 @@ h2 .undo { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .ln { position: relative; }
 .ln > .cc-badge { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 1; min-height: 0; }
 /* 가로 스크롤에서는 말풍선을 코드 위에 띄우면 글자를 가리므로, 그 줄에만 코드 뒤 칸을 하나 더 두어 거기에 놓는다. */
-.nowrap .ln:has(> .cc-badge) { grid-template-columns: 3.6ch 3.6ch 1.6em max-content auto; }
-.diff.nodel.nowrap .ln:has(> .cc-badge) { grid-template-columns: 3.6ch 1.6em max-content auto; }
+.nowrap .ln:has(> .cc-badge) { grid-template-columns: var(--num) var(--num) 1.6em max-content auto; }
+.diff.nodel.nowrap .ln:has(> .cc-badge) { grid-template-columns: var(--num) 1.6em max-content auto; }
 .nowrap .ln > .c { grid-column: 4; grid-row: 1; }
 .diff.nodel.nowrap .ln > .c { grid-column: 3; }
 .nowrap .ln > .cc-badge { position: static; transform: none; grid-column: 5; grid-row: 1; justify-self: start; align-self: center; margin-right: 6px; }
@@ -224,13 +227,13 @@ h2 .undo { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .nowrap .ln:has(> .cc-badge) > .c { padding-right: 10px; }
 /* 좌우 보기: 지운 줄은 왼쪽 칸, 새 줄은 오른쪽 칸, 그대로인 줄은 두 칸에 걸쳐 양쪽에 같은 내용을 둔다. 줄바꿈 보기로만 그린다. */
 main:has(.diff.split) { max-width: 1600px; }
-.diff.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.diff.split > * { grid-column: 1 / -1; }
-.diff.split > .ln.del, .diff.split > .gap.l { grid-column: 1; }
-.diff.split > .ln.add, .diff.split > .gap.r { grid-column: 2; border-left: 1px solid var(--line); }
-.split .ln { grid-template-columns: 3.6ch 1.6em minmax(0, 1fr); }
+.diff.split .diff-block { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.diff.split .diff-block > * { grid-column: 1 / -1; }
+.diff.split .diff-block > .ln.del, .diff.split .diff-block > .gap.l { grid-column: 1; }
+.diff.split .diff-block > .ln.add, .diff.split .diff-block > .gap.r { grid-column: 2; border-left: 1px solid var(--line); }
+.split .ln { grid-template-columns: var(--num) 1.6em minmax(0, 1fr); }
 .split .ln.del > .n, .split .ln.add > .o { display: none; }
-.split .ln:not(.add):not(.del) { grid-template-columns: 3.6ch 1.6em minmax(0, 1fr) 3.6ch 1.6em minmax(0, 1fr); }
+.split .ln:not(.add):not(.del) { grid-template-columns: var(--num) 1.6em minmax(0, 1fr) var(--num) 1.6em minmax(0, 1fr); }
 .split .ln:not(.add):not(.del) > * { grid-row: 1; }
 .split .ln:not(.add):not(.del) > .o { grid-column: 1; }
 .split .ln:not(.add):not(.del) > .fd { grid-column: 2; }
@@ -267,7 +270,7 @@ body:has(.cc-composer, .cc-item.editing) .jump { display: none; }
 }
 .refs-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .refs-head b { font-family: var(--mono); font-size: 15px; overflow-wrap: anywhere; min-width: 0; }
-.refs-list { overflow-y: auto; padding: 2px 0 12px; }
+.refs-list { overflow-y: auto; overscroll-behavior: contain; padding: 2px 0 12px; }
 .refs-list h3 { margin: 12px 12px 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .refs-file { padding: 8px 12px 2px; font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .refs-row { display: grid; grid-template-columns: 5ch minmax(0, 1fr); gap: 8px; padding: 6px 12px; color: var(--ink); text-decoration: none; font-family: var(--mono); font-size: 12.5px; }

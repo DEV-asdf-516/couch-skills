@@ -43,13 +43,33 @@ const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>':
 const ext = (p) => (p.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase();
 // hljs 는 키워드를 한 종류로만 표시해서, VS Code 처럼 흐름 제어 키워드만 따로 칠한다.
 const CONTROL_KEYWORD = /<span class="hljs-keyword">(if|else|return|export|import|from|for|while|do|switch|case|default|break|continue|throw|try|catch|finally|await|yield|as)<\/span>/g;
-const highlight = (s, lang) => {
-  if (!lang || !window.hljs) return esc(s);
-  try { return hljs.highlight(s, { language: lang, ignoreIllegals: true }).value.replace(CONTROL_KEYWORD, '<span class="hljs-keyword ctl">$1</span>'); } catch { return esc(s); }
-};
+const recentHighlights = new Map();
+function highlight(s, lang) {
+  if (!s || !lang || !window.hljs) return esc(s);
+  const key = lang + '\n' + s;
+  if (recentHighlights.has(key)) return recentHighlights.get(key);
+  try {
+    const html = hljs.highlight(s, { language: lang, ignoreIllegals: true }).value.replace(CONTROL_KEYWORD, '<span class="hljs-keyword ctl">$1</span>');
+    if (s.length < 2048) {
+      if (recentHighlights.size >= 1024) recentHighlights.delete(recentHighlights.keys().next().value);
+      recentHighlights.set(key, html);
+    }
+    return html;
+  } catch { return esc(s); }
+}
 const splitPath = (p) => { const i = p.lastIndexOf('/'); return i < 0 ? ['', p] : [p.slice(0, i + 1), p.slice(i + 1)]; };
 const lineKey = (side, line) => side + line;
-const openComments = (fid) => state.comments.filter((c) => c.fid === fid && !c.done);
+const keyOf = ([t, o, n]) => t === '-' ? 'o' + o : 'n' + n;
+// 실제 줄 좌표는 접기·좌우 보기나 DOM의 표시 범위와 무관하다.
+const positions = new WeakMap();
+function linePosition(f, key) {
+  if (!positions.has(f)) {
+    const index = new Map();
+    f.hunks.forEach((h, hi) => h.lines.forEach((line, i) => index.set(keyOf(line), { hi, i })));
+    positions.set(f, index);
+  }
+  return positions.get(f).get(key);
+}
 
 function parseHash() {
   const m = location.hash.match(/^#(f[0-9a-f]{8})(?:-([no])(\d+))?$/);
@@ -61,6 +81,10 @@ function render() {
   const route = parseHash();
   state.onIndex = route.view === 'index';
   if (route.view === 'file') { renderFile(route); return; }
+  clearTimeout(searchTimer);
+  clearTimeout(markTimer);
+  fileView = null;
+  comments.closeComposer();
   renderIndex();
   window.scrollTo(0, state.indexY);
 }

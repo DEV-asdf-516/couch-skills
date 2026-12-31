@@ -53,16 +53,18 @@ function renderIndex() {
 
   const main = $('#main');
   main.replaceChildren();
-  if (state.dbNote) main.append(el('div', { class: `note${state.readOnly ? ' warn' : ''}`, text: state.dbNote }));
+  paintNote();
 
-  const openCount = state.comments.filter((c) => !c.done).length;
-  const doneCount = state.comments.length - openCount;
+  const openList = state.comments.filter((c) => !c.done);
+  const doneList = state.comments.filter((c) => c.done);
+  const openCount = openList.length;
+  const doneCount = doneList.length;
+  const openByFile = new Map();
+  for (const { fid } of openList) openByFile.set(fid, (openByFile.get(fid) ?? 0) + 1);
   const tabBtn = (tab, label) => el('button', { type: 'button', class: `btn${state.cmtTab === tab ? ' on' : ''}`, 'aria-pressed': String(state.cmtTab === tab), onclick: () => { state.cmtTab = tab; renderIndex(); }, text: label });
   const cmtSection = el('section', { class: 'group' },
     el('h2', { class: 'with-tabs' }, '코멘트',
       state.comments.length ? el('span', { class: 'tabs' }, tabBtn('all', `전체 ${state.comments.length}`), tabBtn('open', `열림 ${openCount}`), tabBtn('done', `해결됨 ${doneCount}`)) : null));
-  const openList = state.comments.filter((c) => !c.done);
-  const doneList = state.comments.filter((c) => c.done);
   const appendOpen = () => {
     const list = el('div', { class: 'list cmt-list' });
     for (const c of [...openList].sort((a, b) => cmtSortKey(a).localeCompare(cmtSortKey(b)))) list.append(commentRow(c, true));
@@ -129,7 +131,7 @@ function renderIndex() {
     groupBox.indeterminate = doneCount > 0 && doneCount < files.length;
     for (const f of files) {
       const [dir, base] = splitPath(f.path);
-      const n = openComments(f.id).length;
+      const n = openByFile.get(f.id) ?? 0;
       const done = state.reviewed.has(f.id);
       const stale = state.stale.has(f.id);
       const box = el('input', { type: 'checkbox', 'aria-label': `${f.path} 확인`, checked: done, disabled: !canWrite, onchange: () => toggleReviewed(f) });
@@ -166,21 +168,25 @@ function runGlobalSearch(q) {
   const list = el('div', { class: 'list' });
   let total = 0;
   let fileCount = 0;
+  let remaining = GSEARCH_LIMIT;
   for (const f of FILES) {
+    let count = 0;
     const hits = [];
     const hideDel = hidesDel(f);
     for (const h of f.hunks) {
-      for (const [t, o, n, s] of h.lines) {
-        if (hideDel && t === '-') continue;
-        if (s.toLowerCase().includes(needle)) hits.push([t, o, n, s]);
+      for (const line of h.lines) {
+        if ((hideDel && line[0] === '-') || !line[3].toLowerCase().includes(needle)) continue;
+        count++;
+        if (hits.length < remaining) hits.push(line);
       }
     }
-    if (!hits.length) continue;
+    if (!count) continue;
     fileCount++;
-    total += hits.length;
-    if (list.childElementCount >= GSEARCH_LIMIT) continue;
-    list.append(el('div', { class: 'gfile', text: `${f.path} · ${hits.length}` }));
-    for (const [t, o, n, s] of hits.slice(0, GSEARCH_LIMIT)) {
+    total += count;
+    if (!hits.length) continue;
+    remaining -= hits.length;
+    list.append(el('div', { class: 'gfile', text: `${f.path} · ${count}` }));
+    for (const [t, o, n, s] of hits) {
       const side = t === '-' ? 'o' : 'n';
       const line = t === '-' ? o : n;
       const text = s.trimStart();

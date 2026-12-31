@@ -5,7 +5,7 @@ import { commentsScript } from '../../couch-comments/load.mjs';
 // The published artifact contains one classic script. Dependencies and state come
 // first, and the last file starts rendering after every handler is defined.
 const scripts = [
-  'state', 'index', 'diff', 'search', 'folds', 'navigation',
+  'state', 'index', 'viewport', 'diff', 'search', 'folds', 'navigation',
   'threads', 'references', 'controls', 'bookmarks', 'reads', 'start',
 ];
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');

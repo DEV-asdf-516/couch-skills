@@ -1,3 +1,11 @@
+function paintNote() {
+  const note = $('#main > .note');
+  if (!state.dbNote) { note?.remove(); return; }
+  const node = note || el('div');
+  node.className = state.readOnly ? 'note warn' : 'note';
+  if (node.textContent !== state.dbNote) node.textContent = state.dbNote;
+  if (!note) $('#main').prepend(node);
+}
 function flashNote(text) {
   state.dbNote = text;
   render();
@@ -49,7 +57,7 @@ function toggleWrap() {
 const canSplit = (f) => f.status === 'M' && !f.binary;
 const splits = (f) => state.split && canSplit(f);
 // 좌우 보기에서 지운 줄 바로 뒤는 같은 줄의 오른쪽 칸이라, 줄 아래에 끼우는 코멘트와 입력칸은 그 뒤에 둔다.
-const rowEnd = (row) => (row.classList.contains('del') && row.parentElement?.classList.contains('split') ? row.nextElementSibling : row);
+const rowEnd = (row) => (row.classList.contains('del') && row.closest('.split') ? row.nextElementSibling : row);
 const hidesDel = (f) => !state.del && f.status !== 'D' && !splits(f);
 function toggleSplit() {
   state.split = !state.split;
@@ -74,27 +82,35 @@ function toggleFull() {
   rerenderAtSameLine();
 }
 function rerenderAtSameLine() {
-  const top = changeTop();
-  const rows = [...document.querySelectorAll('#diff .ln:not([hidden])')];
-  const anchor = rows.find((r) => r.getBoundingClientRect().top >= top - 2);
-  const offset = anchor ? anchor.getBoundingClientRect().top : 0;
+  const anchor = firstVisibleRow();
   const route = parseHash();
   if (route.view !== 'file') { render(); return; }
-  renderFile({ ...route, line: null, keepScroll: true });
-  if (!anchor) { updateJump(); return; }
-  const hunk = Number(anchor.dataset.h);
-  const index = Number(anchor.dataset.i);
-  const near = document.getElementById(anchor.id)
-    || [...document.querySelectorAll('#diff .ln:not([hidden])')].find((r) => Number(r.dataset.h) > hunk || (Number(r.dataset.h) === hunk && Number(r.dataset.i) >= index));
-  if (near) window.scrollTo(0, window.scrollY + near.getBoundingClientRect().top - offset);
-  updateJump();
+  renderFile({ ...route, line: null, anchor: anchor && { ...lineAt(anchor), key: anchor.dataset.key, top: anchor.getBoundingClientRect().top } });
+}
+function nearestRow(hi, i) {
+  let prev;
+  for (const row of fileView.rows) {
+    const cell = row.pair?.find((r) => r && !r.hidden) ?? row;
+    if (!cell.key || cell.hidden) continue;
+    if (cell.hi > hi || (cell.hi === hi && cell.i >= i)) return mountLine(cell.key);
+    prev = cell;
+  }
+  return prev && mountLine(prev.key);
 }
 
 function rerenderKeepingPlace() {
   const route = parseHash();
   if (route.view === 'file') {
     const f = fileById(route.fid);
-    paintThreads(f);
+    if (fileView?.f !== f) return;
+    paintNote();
+    refreshThreads(f);
+    paintReads(f);
+    if (!state.markArmed && fileView.flash) {
+      const target = document.getElementById(`${f.id}-${fileView.flash}`);
+      if (target) scrollToRow(target);
+    }
+    scheduleViewport();
     const btn = $('#rv-btn');
     const done = state.reviewed.has(f.id);
     if (btn) { btn.classList.toggle('on', done); btn.disabled = !state.db || state.readOnly; }

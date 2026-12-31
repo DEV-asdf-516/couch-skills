@@ -227,10 +227,11 @@ test('report: a failed save keeps the text, a draft survives a reload, a read-on
   await reader.close();
 });
 
-function reviewPage(lines = [[' ', 1, 1, 'one'], ['-', 2, 0, 'two'], ['+', 0, 2, 'TWO'], [' ', 3, 3, 'three']], name = 'review') {
+function reviewPage(lines = [[' ', 1, 1, 'one'], ['-', 2, 0, 'two'], ['+', 0, 2, 'TWO'], [' ', 3, 3, 'three']], name = 'review', configure = () => {}) {
   const fid = 'f0000000a';
   const hunks = [{ h: '@@ -1,3 +1,3 @@', ctx: '', lines }];
   const data = { generatedAt: AT, repo: 'sample', branch: 'main', head: 'abc1234', refs: null, context: [], files: [{ id: fid, path: 'a.txt', status: 'M', add: lines.filter(([t]) => t === '+').length, del: lines.filter(([t]) => t === '-').length, binary: false, hash: 'h1', hunks }] };
+  configure(data);
   const html = pageShell().replace('/*__DATA__*/', () => JSON.stringify(data));
   const file = join(dir, `${name}.html`);
   writeFileSync(file, `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${html}`);
@@ -280,6 +281,211 @@ test('couch-review keeps its document shape, old replies, folds and line threads
     assert.deepEqual(errors, []);
     await close();
   }
+});
+
+// 실제로 그린 줄 수와 줄 이동의 결과를 확인한다. 기기별 타이머 차이에 의존하지 않는다.
+const inView = async (page, id) => {
+  await page.waitForFunction((id) => {
+    const rect = document.getElementById(id)?.getBoundingClientRect();
+    return rect && rect.top >= document.getElementById('bar').getBoundingClientRect().bottom - 1 && rect.top < innerHeight;
+  }, id, { timeout: 4000 });
+};
+const settleFrame = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+test('couch-review: long files keep links, references and offscreen threads without mounting the entire diff', async (t) => {
+  const lines = Array.from({ length: 5000 }, (_, i) => ['+', 0, i + 1, `lookup(${i + 1})`]);
+  lines[9][3] = 'lookup';
+  lines[10][3] = 'lookup(argument) '.repeat(60);
+  lines[4480][3] = 'function lookup() {}';
+  lines[4511][3] = '외부';
+  const ctx = 'f0000000b';
+  const context = Array.from({ length: 1200 }, (_, i) => [' ', i + 1, i + 1, i === 992 ? 'def 외부()' : 'long argument '.repeat(8)]);
+  const { file, fid } = reviewPage(lines, 'long-links', (data) => {
+    data.context.push({ id: ctx, path: 'lib.py', status: 'C', ctx: true, add: 0, del: 0, hunks: [{ lines: context }] });
+    data.refs = {
+      paths: ['a.txt', 'lib.py', 'off.txt'], snippets: { 2: { 2: 'lookup elsewhere' } },
+      symbols: [
+        ['lookup', '0:4481', '0:' + Array.from({ length: 1200 }, (_, i) => i + 1).join(',') + '|2:2'],
+        ['lookup', '0:2', '0:110'],
+        ['외부', '1:993', '0:4512'],
+      ],
+    };
+  });
+  const seed = { 'comments/offscreen': { fid, path: 'a.txt', side: 'n', line: 4481, code: lines[4480][3], body: '정의에 남긴 글', at: AT, done: false } };
+  for (const device of [PHONE, DESKTOP]) {
+    const { page, errors, close } = await open(file, { device, hash: `#${fid}-n10`, seed });
+    t.after(close);
+    page.setDefaultTimeout(4000);
+    const press = (locator) => device === PHONE ? locator.tap() : locator.click();
+    await page.locator('.diff.can-read').waitFor();
+    await inView(page, fid + '-n10');
+    assert.equal(await page.locator('#diff > .cc-thread').count(), 0);
+    assert.equal(await page.locator(`#${fid}-n4481`).count(), 0);
+    const diff = await page.locator('#diff').elementHandle();
+    const name = page.locator(`#${fid}-n10 > .c`);
+    const clickWord = (loc) => device === PHONE ? loc.tap({ position: { x: 12, y: 7 } }) : loc.click({ position: { x: 12, y: 7 } });
+    await clickWord(name);
+    await page.locator('#refs').waitFor();
+    assert.match(await page.locator('.refs-head').textContent(), /정의 1, 사용 1201/);
+    assert.ok(await page.locator('.refs-row').count() <= 40);
+    assert.equal(await page.locator('.refs-row').first().getAttribute('href'), `#${fid}-n4481`);
+    await page.locator('.refs-list').evaluate((list) => {
+      for (let n = 0; n < 50 && list.querySelector('button'); n++) list.querySelector('button').click();
+    });
+    assert.equal(await page.locator('.refs-row').count(), 1202);
+    assert.match(await page.locator('.refs-row.off').textContent(), /lookup elsewhere/);
+    await press(page.locator('.refs-row').first());
+    await settleFrame(page);
+    assert.ok(await diff.evaluate((node) => node.isConnected), 'a same-file jump preserves the diff');
+    await inView(page, fid + '-n4481');
+    assert.equal(await page.locator('#refs').count(), 0);
+    assert.match(await page.locator(`#${fid}-n4481 + .cc-thread`).textContent(), /정의에 남긴 글/);
+    await page.evaluate((id) => { location.hash = id; }, fid + '-n4512');
+    await inView(page, fid + '-n4512');
+    await clickWord(page.locator(`#${fid}-n4512 > .c`));
+    await press(page.locator('.refs-row').first());
+    await settleFrame(page);
+    await inView(page, ctx + '-n993');
+    assert.equal(await page.locator('#rv-btn').count(), 0);
+    await press(page.getByRole('button', { name: '‹ 뒤로' }));
+    await inView(page, fid + '-n4512');
+    for (const n of [300, 1100, 1750, 2500, 3500, 4100, 10, 4963]) {
+      await page.evaluate((hash) => { location.hash = hash; }, `${fid}-n${n}`);
+      await inView(page, `${fid}-n${n}`);
+      await settleFrame(page);
+      assert.ok(await page.locator('#diff .ln').count() < 400);
+    }
+    assert.equal(await page.locator('.ln.flash').count(), 1);
+    assert.equal(await page.locator('#find-row').isVisible(), false);
+    assert.equal(await page.locator('#pin-btn').isVisible(), false);
+    await press(page.getByRole('button', { name: '줄바꿈', exact: true }));
+    await page.evaluate((id) => { location.hash = id; }, fid + '-n11');
+    await inView(page, fid + '-n11');
+    await page.locator('#diff').evaluate((node) => { node.scrollLeft = 500; });
+    for (const n of [601, 1234, 2400, 3200, 4000, 4950]) {
+      await page.evaluate((id) => { location.hash = id; }, fid + '-n' + n);
+      await inView(page, fid + '-n' + n);
+      await settleFrame(page);
+    }
+    assert.equal(await page.locator(`#${fid}-n11`).count(), 0);
+    assert.equal(await page.locator('#diff').evaluate((node) => node.scrollLeft), 500);
+    assert.deepEqual(errors, []);
+    await close();
+  }
+});
+
+test('couch-review: code and navigation work before optional resources load, even with matching names on one line', async (t) => {
+  const lines = Array.from({ length: 900 }, (_, i) => ['+', 0, i + 1, i === 1 ? 'lookup(lookup)' : `const value${i} = 1;`]);
+  const { file, fid } = reviewPage(lines, 'slow-resources', (data) => {
+    data.files[0].path = 'a.ts';
+    data.refs = { paths: ['a.ts'], snippets: {}, symbols: [
+      ['lookup', '0:599', '0:2'], ['lookup', '0:799', '0:2'], ['lookup', '0:3', '0:12'],
+    ] };
+  });
+  const page = await browser.newPage(DESKTOP);
+  t.after(() => page.close());
+  page.setDefaultTimeout(4000);
+  const pending = [];
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/*', (route) => {
+    if (route.request().url().startsWith('file:')) return route.continue();
+    pending.push(route);
+  });
+  await page.goto(pathToFileURL(file).href + '#' + fid, { waitUntil: 'commit' });
+  const source = page.locator(`#${fid}-n2 .c`);
+  await source.waitFor();
+  await page.keyboard.press('Control+f');
+  await page.locator('#find-q').fill('ook');
+  await page.locator('#find-q').press('Enter');
+  await source.locator('mark.cur').waitFor();
+  assert.ok(pending.some((r) => r.request().resourceType() === 'script'));
+  for (const route of pending) {
+    if (route.request().resourceType() === 'script') {
+      await route.fulfill({ contentType: 'application/javascript', body: 'window.hljs = { highlight: (s) => ({ value: "<span class=hljs-title>" + s + "</span>" }) };' });
+    } else await route.abort();
+  }
+  await source.locator('.hljs-title mark.cur').click();
+  assert.match(await page.locator('.refs-head').textContent(), /정의 2, 사용 1/);
+  assert.deepEqual(await page.locator('.refs-row').evaluateAll((a) => a.map((link) => link.hash)), [599, 799, 2].map(n => `#${fid}-n${n}`));
+  await page.locator('.refs-row').nth(1).click();
+  await inView(page, fid + '-n799');
+  assert.deepEqual(errors, []);
+});
+
+test('couch-review: search, collapsed blocks, pins, changes and split rows reach unmounted lines', async (t) => {
+  const lines = Array.from({ length: 3200 }, (_, i) => {
+    const n = i + 1;
+    const code = n === 100 ? 'header' : n === 1100 ? '  uniqueMatch' : n > 100 && n < 1800 ? '  wrapped text '.repeat(8) : 'text';
+    return [' ', n, n, code];
+  });
+  for (const n of [2400, 200]) lines.splice(n - 1, 1, ['-', n, 0, '  old'], ['+', 0, n, '  new']);
+  const { file, fid } = reviewPage(lines, 'long-navigation');
+  const { page, errors, close } = await open(file, { hash: `#${fid}-n100` });
+  t.after(close);
+  page.setDefaultTimeout(4000);
+  const row = (n) => page.locator(`#${fid}-n${n}`);
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await page.locator('.diff.can-read').waitFor();
+  await row(100).locator('.fd').click();
+  assert.equal(await page.locator('#jump-count').textContent(), '–/1');
+  await button('찾기').click();
+  await page.locator('#find-q').fill('uniqueMatch');
+  await page.locator('#find-q').press('Enter');
+  await settleFrame(page);
+  await inView(page, fid + '-n1100');
+  assert.equal(await row(1100).locator('mark.cur').textContent(), 'uniqueMatch');
+  await button('찾기 닫기').click();
+  await row(1100).hover();
+  await row(1100).locator('.bm').click();
+  await page.waitForFunction((id) => window.stored()['marks/all']?.files[id]?.pin?.key === 'n1100', fid);
+  await button('다음 변경').click();
+  await inView(page, fid + '-n2400');
+  await settleFrame(page);
+  assert.equal(await page.locator('#jump-count').textContent(), '2/2');
+  await button('좌우').click();
+  const del = page.locator(`#${fid}-o2400`);
+  assert.equal(await del.evaluate((r) => r.nextElementSibling.dataset.key), 'n2400');
+  assert.equal((await del.boundingBox()).y, (await row(2400).boundingBox()).y);
+  await button('전체').click();
+  await page.locator('#pin-btn').click();
+  await inView(page, fid + '-n1100');
+  assert.equal(await row(1100).locator('.mirror').count(), 1);
+  await button('이전 변경').click();
+  await inView(page, fid + '-n200');
+  await button('좌우').click();
+  await button('지운 줄').click();
+  assert.equal(await page.locator(`#${fid}-o200`).count(), 0);
+  assert.ok(await row(200).evaluate((r) => r.classList.contains('delmark')));
+  await page.locator('#diff .fold').first().click();
+  assert.ok(await page.locator('#diff .ln').count() < 400);
+  assert.deepEqual(errors, []);
+});
+
+test('couch-review: a late comment can reveal a compacted line and global search counts unmounted rows', async (t) => {
+  const lines = Array.from({ length: 1800 }, (_, i) => i === 0 ? ['+', 0, 1, 'needle'] : [' ', i, i + 1, `needle ${i + 1}`]);
+  const { file, fid } = reviewPage(lines, 'late-comment');
+  const { page, close, errors } = await open(file, { hash: `#${fid}` });
+  t.after(close);
+  page.setDefaultTimeout(4000);
+  await page.locator('.diff.can-read').waitFor();
+  await page.getByRole('button', { name: '전체', exact: true }).click();
+  assert.equal(await page.locator('#diff .fold').count(), 1);
+  await page.evaluate(async (fid) => {
+    const db = await window.claude.use('db');
+    await db.collection('comments').add({ fid, path: 'a.txt', side: 'n', line: 1700, code: 'needle 1700', body: 'late', at: new Date().toISOString(), done: false });
+  }, fid);
+  await page.locator(`#${fid}-n1700 + .cc-thread`).waitFor();
+  assert.equal(await page.locator('#diff > .cc-thread').count(), 0);
+  await page.getByRole('link', { name: '파일 목록' }).click();
+  await page.locator('#gfind-q').fill('needle');
+  await page.locator('.ghit').first().waitFor();
+  assert.equal(await page.locator('#gfind-count').textContent(), '1800줄 · 1파일');
+  assert.equal(await page.locator('.ghit').count(), 500);
+  await page.locator('.ghit').last().click();
+  await inView(page, fid + '-n500');
+  assert.equal(await page.locator(`#${fid}-n500 mark`).textContent(), 'needle');
+  assert.deepEqual(errors, []);
 });
 
 const READ_LINES = [[' ', 1, 1, 'head'], ['-', 2, 0, 'old'], ['+', 0, 2, 'alpha'], ['+', 0, 3, ''], ['+', 0, 4, 'beta'], ['+', 0, 5, 'gamma'], [' ', 3, 6, 'tail'], ['+', 0, 7, 'far']];

@@ -44,31 +44,45 @@ const canRead = () => Boolean(state.db) && !state.readOnly && state.readsLoaded;
 function reviewLabel(f) {
   if (state.reviewed.has(f.id)) return '✓ 확인함';
   const read = readSet(f);
-  const ids = [...readIds(f)].filter(([key]) => !hidesDel(f) || key[0] === 'n').map(([, id]) => id);
-  const count = ids.filter((id) => read.has(id)).length;
-  return count ? `확인 ${count}/${ids.length}` : '확인';
+  if (!read.size) return '확인';
+  const hide = hidesDel(f);
+  let total = 0;
+  let count = 0;
+  for (const [key, id] of readIds(f)) {
+    if (hide && key[0] === 'o') continue;
+    total++;
+    if (read.has(id)) count++;
+  }
+  return count ? `확인 ${count}/${total}` : '확인';
 }
-function paintReads(f) {
+function paintReads(f, block) {
   const diff = $('#diff');
-  if (!diff) return;
-  diff.classList.toggle('can-read', canRead());
-  const ids = readIds(f);
+  if (!diff || f.ctx) return;
+  if (!block) diff.classList.toggle('can-read', canRead());
   const read = readSet(f);
+  const ids = read.size ? readIds(f) : null;
+  if (block && !read.size) return;
   // 빈 줄은 바로 위 바뀐 줄을 따라 흐려져 읽은 묶음이 끊겨 보이지 않게 한다.
-  const above = { add: false, del: false };
-  for (const row of diff.querySelectorAll('.ln')) {
+  for (const row of (block ?? diff).querySelectorAll('.ln')) {
     const kind = row.classList.contains('add') ? 'add' : row.classList.contains('del') ? 'del' : null;
     const btn = row.querySelector('.rd');
     if (btn) {
       const span = rowSpan(f, row);
-      btn.setAttribute('aria-pressed', String(allRead(f, spanKeys(f, span))));
+      btn.setAttribute('aria-pressed', String(Boolean(read.size) && allRead(f, spanKeys(f, span))));
       btn.setAttribute('aria-label', span.from === span.to ? '읽음' : '블록 읽음');
     }
-    if (!kind) { above.add = false; above.del = false; continue; }
-    const id = ids.get(row.dataset.key);
-    if (id) above[kind] = read.has(id);
-    row.classList.toggle('read', above[kind]);
+    if (!kind) continue;
+    let id = ids?.get(row.dataset.key);
+    if (!id && read.size) {
+      const { hi, i } = lineAt(row);
+      const lines = f.hunks[hi].lines;
+      for (let k = i - 1; k >= 0 && !id && lines[k][0] !== ' '; k--) {
+        if (lines[k][0] === lines[i][0]) id = ids.get(keyOf(lines[k]));
+      }
+    }
+    row.classList.toggle('read', read.has(id));
   }
+  if (block) return;
   const btn = $('#rv-btn');
   if (btn) btn.textContent = reviewLabel(f);
 }
@@ -95,7 +109,6 @@ function rowSpan(f, row) {
 }
 // 숨긴 지운 줄은 보지 않은 줄이라 넣지 않는다. mark 를 주면 그 쪽(+ 또는 -) 줄만 고른다.
 function spanKeys(f, { from, to }, mark) {
-  const ids = readIds(f);
   const keys = [];
   for (let hi = from.hi; hi <= to.hi; hi++) {
     const { lines } = f.hunks[hi];
@@ -104,27 +117,20 @@ function spanKeys(f, { from, to }, mark) {
       const [t, o, n] = lines[i];
       if (t === ' ' || (t === '-' && hidesDel(f)) || (mark && t !== mark)) continue;
       const key = lineKey(t === '-' ? 'o' : 'n', t === '-' ? o : n);
-      if (ids.has(key)) keys.push(key);
+      if (lines[i][3].trim()) keys.push(key);
     }
   }
   return keys;
 }
 const allRead = (f, keys) => keys.length > 0 && keys.every((key) => readSet(f).has(readIds(f).get(key)));
 
+const readTemplate = el('button', { class: 'rd', type: 'button', 'aria-label': '읽음', 'aria-pressed': 'false' });
+readTemplate.innerHTML = CHECK_ICON;
 function readButton(f, row) {
-  if (!spanKeys(f, rowSpan(f, row)).length) return null;
-  const btn = el('button', {
-    class: 'rd', type: 'button', 'aria-label': '읽음', 'aria-pressed': 'false',
-    onkeydown: (e) => e.stopPropagation(),
-    onpointerdown: (e) => { if (e.button === 0) startReadDrag(f, row, btn, e); },
-    onclick: (e) => {
-      e.stopPropagation();
-      if (readDragged) return;
-      const keys = spanKeys(f, rowSpan(f, row));
-      applyRead(f, keys, !allRead(f, keys), row);
-    },
-  });
-  btn.innerHTML = CHECK_ICON;
+  const span = rowSpan(f, row);
+  if (!spanKeys(f, span).length) return null;
+  const btn = readTemplate.cloneNode(true);
+  if (span.from !== span.to) btn.setAttribute('aria-label', '블록 읽음');
   return btn;
 }
 function applyRead(f, keys, on, lastRow) {
@@ -195,9 +201,10 @@ function hideLineButtons(except) {
 }
 // 터치에서는 ✓ 를 누르면 같은 변경 묶음의 다음 안 읽은 줄로 ✓ 가 옮겨 가 한 번씩 눌러 내려간다.
 function nextUnread(row) {
-  const oneSide = row.parentElement.classList.contains('split');
+  const oneSide = row.closest('.split');
   const kind = row.classList.contains('add') ? 'add' : 'del';
-  for (let r = row.nextElementSibling; r; r = r.nextElementSibling) {
+  const next = (r) => r.nextElementSibling || r.parentElement.nextElementSibling?.firstElementChild;
+  for (let r = next(row); r; r = next(r)) {
     const cls = r.classList;
     if (cls.contains('hunk') || cls.contains('fold')) return null;
     if (!cls.contains('ln')) continue;
